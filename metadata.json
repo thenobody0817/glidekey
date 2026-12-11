@@ -1,0 +1,6 @@
+{
+  "name": "GlideKey — On-Screen Keyboard Mockup",
+  "description": "Interactive on-screen keyboard prototype with gesture swipe typing and switchable Compact, Full, and Split layouts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
