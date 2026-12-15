@@ -1,11 +1,12 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
-import { KeyboardFinish } from '../data/keyboardLayouts';
+import { GlassTone, KeyboardFinish } from '../data/keyboardLayouts';
 
 interface TextPreviewBarProps {
   text: string;
   selectionStart: number;
   selectionEnd: number;
   finish: KeyboardFinish;
+  glassTone?: GlassTone;
   onSetCursorPosition: (pos: number) => void;
 }
 
@@ -64,13 +65,16 @@ export const TextPreviewBar: React.FC<TextPreviewBarProps> = ({
   selectionStart,
   selectionEnd,
   finish,
+  glassTone = 'dark',
   onSetCursorPosition,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const caretRef = useRef<HTMLSpanElement | null>(null);
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
 
-  const isAdwaitaLight = finish === 'ceramic';
+  const isTransparent = finish === 'transparent';
+  const isLightSurface =
+    finish === 'ceramic' || (isTransparent && glassTone === 'light');
   const segments = useMemo(() => segmentText(text), [text]);
 
   const cursorPos = Math.max(0, Math.min(selectionStart, text.length));
@@ -147,7 +151,7 @@ export const TextPreviewBar: React.FC<TextPreviewBarProps> = ({
       ref={caretRef}
       aria-hidden="true"
       className={`animate-caret-blink inline-block h-[17px] w-[2px] -mx-[1px] shrink-0 align-middle rounded-full ${
-        isAdwaitaLight ? 'bg-[#3584E4]' : 'bg-[#62A0EA]'
+        isLightSurface ? 'bg-[#3584E4]' : 'bg-[#62A0EA]'
       }`}
     />
   );
@@ -164,7 +168,11 @@ export const TextPreviewBar: React.FC<TextPreviewBarProps> = ({
       onPointerUp={handlePointerUp}
       ref={scrollRef}
       className={`no-scrollbar relative flex h-10 w-full cursor-text items-center overflow-x-auto border-b px-3 text-[13.5px] leading-none whitespace-nowrap select-none ${
-        isAdwaitaLight
+        isTransparent
+          ? isLightSurface
+            ? 'border-white/50 bg-white/38 text-[#1E1B29]'
+            : 'border-white/15 bg-black/28 text-white'
+          : isLightSurface
           ? 'border-[#D8D4D0] bg-white text-[#241F31]'
           : 'border-[#333333] bg-[#181818] text-white'
       }`}
@@ -175,7 +183,13 @@ export const TextPreviewBar: React.FC<TextPreviewBarProps> = ({
             {caretNode}
             <span
               className={`pointer-events-none ml-1 text-xs ${
-                isAdwaitaLight ? 'text-[#77767B]' : 'text-[#9A9996]'
+                isLightSurface
+                  ? isTransparent
+                    ? 'text-[#4B4956]'
+                    : 'text-[#77767B]'
+                  : isTransparent
+                  ? 'text-white/65'
+                  : 'text-[#9A9996]'
               }`}
             >
               Type or swipe to mirror text here…
@@ -199,7 +213,7 @@ export const TextPreviewBar: React.FC<TextPreviewBarProps> = ({
                     data-seg-end={seg.end}
                     className={`inline-block whitespace-pre ${
                       isSelected
-                        ? isAdwaitaLight
+                        ? isLightSurface
                           ? 'bg-[#3584E4]/20 text-[#1C71D8]'
                           : 'bg-[#62A0EA]/30 text-white'
                         : ''

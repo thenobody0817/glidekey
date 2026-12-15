@@ -1,6 +1,7 @@
 export type LayoutMode = 'compact' | 'full' | 'split';
 export type KeyboardLayer = 'letters' | 'numbers' | 'symbols' | 'emoji';
-export type KeyboardFinish = 'ceramic' | 'obsidian';
+export type KeyboardFinish = 'ceramic' | 'obsidian' | 'transparent';
+export type GlassTone = 'light' | 'dark';
 export type SplitGapSize = 'narrow' | 'standard' | 'wide';
 export interface KeySpacingConfig {
   x: number;
@@ -18,6 +19,12 @@ export const KEY_RADIUS_BOUNDS = {
   min: 0,
   max: 24,
   default: 8,
+} as const;
+
+export const BLUR_INTENSITY_BOUNDS = {
+  min: 0,
+  max: 36,
+  default: 18,
 } as const;
 
 export const DEFAULT_KEY_SPACING: Record<LayoutMode, KeySpacingConfig> = {
@@ -81,6 +88,34 @@ export const ADWAITA_TOKENS = {
     accentHover: '#62a0ea',
     textPrimary: '#ffffff',
     textMuted: '#9a9996',
+  },
+  transparentLight: {
+    shellBg: 'rgba(248, 249, 252, 0.56)',
+    shellBorder: 'rgba(255, 255, 255, 0.65)',
+    barBg: 'rgba(255, 255, 255, 0.42)',
+    keyBg: 'rgba(255, 255, 255, 0.62)',
+    keyHover: 'rgba(255, 255, 255, 0.80)',
+    keyBorder: 'rgba(255, 255, 255, 0.68)',
+    actionKeyBg: 'rgba(224, 228, 238, 0.48)',
+    actionKeyHover: 'rgba(224, 228, 238, 0.68)',
+    accentBg: '#3584e4',
+    accentHover: '#1c71d8',
+    textPrimary: '#1e1b29',
+    textMuted: '#4b4956',
+  },
+  transparentDark: {
+    shellBg: 'rgba(22, 24, 32, 0.54)',
+    shellBorder: 'rgba(255, 255, 255, 0.16)',
+    barBg: 'rgba(14, 16, 22, 0.36)',
+    keyBg: 'rgba(255, 255, 255, 0.16)',
+    keyHover: 'rgba(255, 255, 255, 0.26)',
+    keyBorder: 'rgba(255, 255, 255, 0.16)',
+    actionKeyBg: 'rgba(12, 14, 20, 0.36)',
+    actionKeyHover: 'rgba(12, 14, 20, 0.52)',
+    accentBg: '#3584e4',
+    accentHover: '#62a0ea',
+    textPrimary: '#ffffff',
+    textMuted: '#c0bfbc',
   },
 } as const;
 

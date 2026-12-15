@@ -1,12 +1,13 @@
 import React from 'react';
 import { Point } from '../utils/swipeDecoder';
-import { KeyboardFinish } from '../data/keyboardLayouts';
+import { GlassTone, KeyboardFinish } from '../data/keyboardLayouts';
 
 interface SwipeTrailOverlayProps {
   points: Point[];
   fadingPoints: Point[];
   isFading: boolean;
   finish: KeyboardFinish;
+  glassTone?: GlassTone;
 }
 
 function buildSmoothPath(pts: Point[]): string {
@@ -27,14 +28,17 @@ export const SwipeTrailOverlay: React.FC<SwipeTrailOverlayProps> = ({
   fadingPoints,
   isFading,
   finish,
+  glassTone = 'dark',
 }) => {
   const activePts = points.length >= 2 ? points : isFading ? fadingPoints : [];
   if (activePts.length < 2) return null;
 
   const pathData = buildSmoothPath(activePts);
   const tip = activePts[activePts.length - 1];
-  const strokeColor = finish === 'ceramic' ? '#3584E4' : '#62A0EA';
-  const glowColor = finish === 'ceramic' ? 'rgba(53, 132, 228, 0.24)' : 'rgba(98, 160, 234, 0.28)';
+  const isLightSurface =
+    finish === 'ceramic' || (finish === 'transparent' && glassTone === 'light');
+  const strokeColor = isLightSurface ? '#3584E4' : '#62A0EA';
+  const glowColor = isLightSurface ? 'rgba(53, 132, 228, 0.24)' : 'rgba(98, 160, 234, 0.28)';
 
   return (
     <svg

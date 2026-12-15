@@ -12,11 +12,12 @@ import {
   Smile,
   Wrench,
 } from 'lucide-react';
-import { KeyDef, KeyboardFinish, LayoutMode } from '../data/keyboardLayouts';
+import { GlassTone, KeyDef, KeyboardFinish, LayoutMode } from '../data/keyboardLayouts';
 
 interface KeyCapProps {
   keyDef: KeyDef;
   finish: KeyboardFinish;
+  glassTone?: GlassTone;
   layoutMode: LayoutMode;
   isShift: boolean;
   isCapsLock: boolean;
@@ -32,6 +33,7 @@ interface KeyCapProps {
 export const KeyCap: React.FC<KeyCapProps> = ({
   keyDef,
   finish,
+  glassTone = 'dark',
   layoutMode,
   isShift,
   isCapsLock,
@@ -62,32 +64,52 @@ export const KeyCap: React.FC<KeyCapProps> = ({
     (keyDef.type === 'voice' && isVoiceActive) ||
     (keyDef.type === 'emoji' && isEmojiActive);
 
-  const isAdwaitaLight = finish === 'ceramic';
+  const isTransparent = finish === 'transparent';
+  const isLightSurface =
+    finish === 'ceramic' || (isTransparent && glassTone === 'light');
 
-  // GNOME Adwaita Light & Dark surface palette
+  // GNOME Adwaita Light, Dark & Transparent Frosted Glass surface palettes
   let surfaceClass = '';
   if (isSwipeHovered) {
-    surfaceClass = isAdwaitaLight
+    surfaceClass = isTransparent
+      ? isLightSurface
+        ? 'bg-[#3584E4]/22 text-[#1C71D8] border-[#3584E4] shadow-[0_0_14px_rgba(53,132,228,0.28)]'
+        : 'bg-[#62A0EA]/28 text-white border-[#62A0EA]/85 shadow-[0_0_16px_rgba(98,160,234,0.34)]'
+      : isLightSurface
       ? 'bg-[#E5F0FC] text-[#1C71D8] border-[#3584E4] shadow-[0_0_14px_rgba(53,132,228,0.28)]'
       : 'bg-[#263C5A] text-[#99C1F1] border-[#62A0EA]/80 shadow-[0_0_16px_rgba(98,160,234,0.34)]';
   } else if (isToggleHighlighted) {
-    surfaceClass = isAdwaitaLight
+    surfaceClass = isLightSurface
       ? 'bg-[#3584E4] text-white border-[#1C71D8]'
       : 'bg-[#3584E4] text-white border-[#62A0EA]';
   } else if (isShiftActive) {
-    surfaceClass = isAdwaitaLight
+    surfaceClass = isTransparent
+      ? isLightSurface
+        ? 'bg-[#241F31]/88 text-white border-[#241F31]/40'
+        : 'bg-[#3584E4]/90 text-white border-[#62A0EA]/60'
+      : isLightSurface
       ? 'bg-[#241F31] text-white border-[#1A1624]'
       : 'bg-[#3584E4] text-white border-[#62A0EA]';
   } else if (keyDef.type === 'enter') {
-    surfaceClass = isAdwaitaLight
+    surfaceClass = isTransparent
+      ? 'bg-[#3584E4]/88 text-white border-[#62A0EA]/55 hover:bg-[#3584E4]'
+      : isLightSurface
       ? 'bg-[#3584E4] text-white border-[#1C71D8] hover:bg-[#1C71D8]'
       : 'bg-[#3584E4] text-white border-[#1C71D8] hover:bg-[#62A0EA]';
   } else if (isActionKey) {
-    surfaceClass = isAdwaitaLight
+    surfaceClass = isTransparent
+      ? isLightSurface
+        ? 'bg-[#E0E4EE]/48 text-[#1E1B29] border-white/55 hover:bg-[#E0E4EE]/70'
+        : 'bg-black/32 text-white border-white/15 hover:bg-black/48'
+      : isLightSurface
       ? 'bg-[#DAD6D2] text-[#241F31] border-[#C5C0BA] hover:bg-[#CFCAC5]'
       : 'bg-[#2B2B2B] text-[#EEEEEC] border-[#1F1F1F] hover:bg-[#353535]';
   } else {
-    surfaceClass = isAdwaitaLight
+    surfaceClass = isTransparent
+      ? isLightSurface
+        ? 'bg-white/62 text-[#1E1B29] border-white/70 hover:bg-white/80'
+        : 'bg-white/16 text-white border-white/18 hover:bg-white/25'
+      : isLightSurface
       ? 'bg-white text-[#241F31] border-[#CDC7C2] hover:bg-[#F6F5F4]'
       : 'bg-[#383838] text-white border-[#242424] hover:bg-[#424242]';
   }
@@ -110,7 +132,7 @@ export const KeyCap: React.FC<KeyCapProps> = ({
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 isCapsLock
-                  ? isAdwaitaLight
+                  ? isLightSurface
                     ? 'bg-[#3584E4]'
                     : 'bg-white'
                   : 'bg-current opacity-25'
@@ -196,7 +218,7 @@ export const KeyCap: React.FC<KeyCapProps> = ({
       className={`relative flex ${
         fixedSize ? '' : 'h-full min-h-[22px]'
       } items-center justify-center select-none border transition-[transform,background-color,border-color,box-shadow,color] duration-150 focus-visible:outline-2 focus-visible:outline-[#3584E4] ${radiusClass} ${surfaceClass} ${
-        isSwipeHovered ? 'z-10 scale-[1.04]' : isAdwaitaLight ? 'keycap-light' : 'keycap-dark'
+        isSwipeHovered ? 'z-10 scale-[1.04]' : isLightSurface ? 'keycap-light' : 'keycap-dark'
       } ${isActive ? 'translate-y-[1px] scale-[0.97]' : ''}`}
     >
       {/* Secondary top-right hint (numbers on Compact/Split or shifted glyph on Full) */}
@@ -204,11 +226,15 @@ export const KeyCap: React.FC<KeyCapProps> = ({
         <span
           className={`pointer-events-none absolute top-1 right-1.5 font-mono text-[9px] leading-none transition-colors duration-150 ${
             isSwipeHovered
-              ? isAdwaitaLight
+              ? isLightSurface
                 ? 'text-[#3584E4]'
                 : 'text-[#99C1F1]'
-              : isAdwaitaLight
-              ? 'text-[#77767B]'
+              : isLightSurface
+              ? isTransparent
+                ? 'text-[#4B4956]'
+                : 'text-[#77767B]'
+              : isTransparent
+              ? 'text-white/70'
               : 'text-[#9A9996]'
           }`}
         >
@@ -222,7 +248,13 @@ export const KeyCap: React.FC<KeyCapProps> = ({
         keyDef.shiftLabel !== keyDef.label.toUpperCase() && (
           <span
             className={`pointer-events-none absolute top-1 left-1.5 font-mono text-[9px] leading-none ${
-              isAdwaitaLight ? 'text-[#77767B]' : 'text-[#9A9996]'
+              isLightSurface
+                ? isTransparent
+                  ? 'text-[#4B4956]'
+                  : 'text-[#77767B]'
+                : isTransparent
+                ? 'text-white/70'
+                : 'text-[#9A9996]'
             }`}
           >
             {keyDef.shiftLabel}
@@ -236,7 +268,11 @@ export const KeyCap: React.FC<KeyCapProps> = ({
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute -top-12 left-1/2 z-40 flex h-11 w-10 -translate-x-1/2 items-center justify-center rounded-lg border text-xl font-semibold shadow-lg transition-transform duration-75 ${
-            isAdwaitaLight
+            isTransparent
+              ? isLightSurface
+                ? 'border-white/70 bg-white/90 text-[#1E1B29] backdrop-blur-md'
+                : 'border-white/25 bg-[#222530]/90 text-white backdrop-blur-md'
+              : isLightSurface
               ? 'border-[#CDC7C2] bg-white text-[#241F31]'
               : 'border-[#4A4A4A] bg-[#454545] text-white'
           }`}

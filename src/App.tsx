@@ -12,8 +12,10 @@ import {
 } from 'lucide-react';
 import { KeyboardMockup } from './components/KeyboardMockup';
 import {
+  BLUR_INTENSITY_BOUNDS,
   DEFAULT_DIMENSIONS,
   DEFAULT_KEY_SPACING,
+  GlassTone,
   KEY_RADIUS_BOUNDS,
   KEY_SPACING_BOUNDS,
   KeyboardDimensions,
@@ -67,6 +69,8 @@ const LAYOUT_SPECS: {
 export default function App() {
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('compact');
   const [finish, setFinish] = useState<KeyboardFinish>('ceramic');
+  const [glassTone, setGlassTone] = useState<GlassTone>('dark');
+  const [blurIntensity, setBlurIntensity] = useState<number>(BLUR_INTENSITY_BOUNDS.default);
   const [swipeEnabled, setSwipeEnabled] = useState<boolean>(true);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const [splitGap, setSplitGap] = useState<SplitGapSize>('standard');
@@ -485,12 +489,47 @@ export default function App() {
           </div>
 
           {/* Active Keyboard Deck Stage */}
-          <div className="rounded-2xl border border-slate-200 bg-[#E6E8EC] p-4 sm:p-6">
-            <div className="py-2 sm:py-3">
+          <div
+            className={`relative overflow-hidden rounded-2xl border p-4 transition-colors duration-200 sm:p-6 ${
+              finish === 'transparent'
+                ? 'border-slate-300/80 bg-[#274060]'
+                : 'border-slate-200 bg-[#E6E8EC]'
+            }`}
+          >
+            {finish === 'transparent' && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden"
+                style={{
+                  background:
+                    'linear-gradient(135deg, #1E3A5F 0%, #35608D 42%, #4E84A6 76%, #7FA8BE 100%)',
+                }}
+              >
+                <div
+                  className="absolute -top-24 -left-16 h-72 w-72 rounded-full opacity-55"
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(153,193,241,0.75) 0%, rgba(53,132,228,0) 72%)',
+                  }}
+                />
+                <div
+                  className="absolute -right-12 -bottom-24 h-80 w-80 rounded-full opacity-50"
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(246,211,45,0.45) 0%, rgba(246,211,45,0) 70%)',
+                  }}
+                />
+                <div className="absolute inset-x-10 top-6 h-24 rounded-2xl border border-white/20 bg-white/12" />
+                <div className="absolute right-14 bottom-5 h-20 w-56 rounded-xl border border-white/15 bg-[#1C2433]/25" />
+              </div>
+            )}
+            <div className="relative z-10 py-2 sm:py-3">
               {isKeyboardVisible ? (
                 <KeyboardMockup
                   layoutMode={layoutMode}
                   finish={finish}
+                  glassTone={glassTone}
+                  blurIntensity={blurIntensity}
                   swipeEnabled={swipeEnabled}
                   soundEnabled={soundEnabled}
                   showTextPreviewBar={showTextPreviewBar}
@@ -509,6 +548,8 @@ export default function App() {
                   onChangeLayoutMode={setLayoutMode}
                   onChangeSplitGap={setSplitGap}
                   onChangeFinish={setFinish}
+                  onChangeGlassTone={setGlassTone}
+                  onChangeBlurIntensity={setBlurIntensity}
                   onChangeKeyRadius={setKeyRadius}
                   onToggleSymmetricalKeys={() => setSymmetricalKeys((v) => !v)}
                   onChangeKeySpacing={handleChangeKeySpacing}

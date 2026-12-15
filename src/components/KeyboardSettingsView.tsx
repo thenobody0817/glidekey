@@ -1,6 +1,8 @@
 import React from 'react';
 import { Columns2, Move, RectangleHorizontal, RotateCcw, Scaling, Smartphone, SquareRoundCorner } from 'lucide-react';
 import {
+  BLUR_INTENSITY_BOUNDS,
+  GlassTone,
   KEY_RADIUS_BOUNDS,
   KEY_SPACING_BOUNDS,
   KeyboardDimensions,
@@ -12,6 +14,8 @@ import {
 
 interface KeyboardSettingsViewProps {
   finish: KeyboardFinish;
+  glassTone: GlassTone;
+  blurIntensity: number;
   layoutMode: LayoutMode;
   splitGap: SplitGapSize;
   showTextPreviewBar: boolean;
@@ -30,6 +34,8 @@ interface KeyboardSettingsViewProps {
   onChangeLayoutMode: (mode: LayoutMode) => void;
   onChangeSplitGap: (gap: SplitGapSize) => void;
   onChangeFinish: (finish: KeyboardFinish) => void;
+  onChangeGlassTone: (tone: GlassTone) => void;
+  onChangeBlurIntensity: (blur: number) => void;
   onToggleTextPreviewBar: () => void;
   onToggleSuggestionBar: () => void;
   onToggleSwipe: () => void;
@@ -46,6 +52,8 @@ interface KeyboardSettingsViewProps {
 
 export const KeyboardSettingsView: React.FC<KeyboardSettingsViewProps> = ({
   finish,
+  glassTone,
+  blurIntensity,
   layoutMode,
   splitGap,
   showTextPreviewBar,
@@ -64,6 +72,8 @@ export const KeyboardSettingsView: React.FC<KeyboardSettingsViewProps> = ({
   onChangeLayoutMode,
   onChangeSplitGap,
   onChangeFinish,
+  onChangeGlassTone,
+  onChangeBlurIntensity,
   onToggleTextPreviewBar,
   onToggleSuggestionBar,
   onToggleSwipe,
@@ -77,29 +87,52 @@ export const KeyboardSettingsView: React.FC<KeyboardSettingsViewProps> = ({
   onResetSize,
   onDone,
 }) => {
-  const isLight = finish === 'ceramic';
+  const isTransparent = finish === 'transparent';
+  const isLight = finish === 'ceramic' || (isTransparent && glassTone === 'light');
   const isCustomRadius = keyRadius !== KEY_RADIUS_BOUNDS.default || symmetricalKeys;
   const isCustomSpacing =
     keySpacing.x !== KEY_SPACING_BOUNDS.defaultX || keySpacing.y !== KEY_SPACING_BOUNDS.defaultY;
 
-  const headerClasses = isLight
+  const headerClasses = isTransparent
+    ? isLight
+      ? 'bg-white/42 border-white/45 text-[#1E1B29]'
+      : 'bg-black/32 border-white/15 text-white'
+    : isLight
     ? 'bg-[#F6F5F4] border-[#D8D4D0] text-[#241F31]'
     : 'bg-[#242424] border-[#333333] text-white';
 
-  const groupClasses = isLight
+  const groupClasses = isTransparent
+    ? isLight
+      ? 'bg-white/55 border-white/60 divide-black/8'
+      : 'bg-black/34 border-white/15 divide-white/12'
+    : isLight
     ? 'bg-white border-[#D5D1CC] divide-[#EAE7E4]'
     : 'bg-[#2B2B2B] border-[#383838] divide-[#383838]';
 
-  const segTrackClasses = isLight
+  const segTrackClasses = isTransparent
+    ? isLight
+      ? 'bg-black/8 text-[#3D3846]'
+      : 'bg-black/30 text-white/75'
+    : isLight
     ? 'bg-[#E3E0DC] text-[#3D3846]'
     : 'bg-[#1E1E1E] text-[#C0BFBC]';
 
-  const segActiveClasses = isLight
+  const segActiveClasses = isTransparent
+    ? isLight
+      ? 'bg-white/88 text-[#1E1B29] shadow-xs'
+      : 'bg-white/22 text-white shadow-xs'
+    : isLight
     ? 'bg-white text-[#241F31] shadow-xs'
     : 'bg-[#3D3D3D] text-white shadow-xs';
 
-  const mutedText = isLight ? 'text-[#5E5C64]' : 'text-[#9A9996]';
-  const primaryText = isLight ? 'text-[#241F31]' : 'text-white';
+  const mutedText = isTransparent
+    ? isLight
+      ? 'text-[#4B4956]'
+      : 'text-white/70'
+    : isLight
+    ? 'text-[#5E5C64]'
+    : 'text-[#9A9996]';
+  const primaryText = isLight ? (isTransparent ? 'text-[#1E1B29]' : 'text-[#241F31]') : 'text-white';
 
   const renderSwitch = (
     id: string,
@@ -238,11 +271,11 @@ export const KeyboardSettingsView: React.FC<KeyboardSettingsViewProps> = ({
               <div className={`text-xs font-medium ${primaryText}`}>
                 Theme Finish
               </div>
-              <div className={`grid grid-cols-2 gap-1 rounded-lg p-1 ${segTrackClasses}`}>
+              <div className={`grid grid-cols-3 gap-1 rounded-lg p-1 ${segTrackClasses}`}>
                 <button
                   type="button"
                   onClick={() => onChangeFinish('ceramic')}
-                  className={`rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`rounded-md px-1 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap sm:text-xs ${
                     finish === 'ceramic' ? segActiveClasses : 'hover:opacity-80'
                   }`}
                 >
@@ -251,14 +284,77 @@ export const KeyboardSettingsView: React.FC<KeyboardSettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onChangeFinish('obsidian')}
-                  className={`rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`rounded-md px-1 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap sm:text-xs ${
                     finish === 'obsidian' ? segActiveClasses : 'hover:opacity-80'
                   }`}
                 >
                   GNOME Dark
                 </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeFinish('transparent')}
+                  className={`rounded-md px-1 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap sm:text-xs ${
+                    finish === 'transparent' ? segActiveClasses : 'hover:opacity-80'
+                  }`}
+                >
+                  Transparent
+                </button>
               </div>
             </div>
+
+            {isTransparent && (
+              <>
+                <div className="space-y-1.5 px-3 py-2.5">
+                  <div className={`text-xs font-medium ${primaryText}`}>
+                    Glass Tone
+                  </div>
+                  <div className={`grid grid-cols-2 gap-1 rounded-lg p-1 ${segTrackClasses}`}>
+                    <button
+                      type="button"
+                      onClick={() => onChangeGlassTone('light')}
+                      className={`rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                        glassTone === 'light' ? segActiveClasses : 'hover:opacity-80'
+                      }`}
+                    >
+                      Light Glass
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeGlassTone('dark')}
+                      className={`rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                        glassTone === 'dark' ? segActiveClasses : 'hover:opacity-80'
+                      }`}
+                    >
+                      Dark Glass
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 px-3 py-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="in-deck-blur-intensity"
+                      className={`text-xs font-medium ${primaryText}`}
+                    >
+                      Blur Intensity
+                    </label>
+                    <span className={`font-mono text-[11px] tabular-nums ${mutedText}`}>
+                      {blurIntensity} px
+                    </span>
+                  </div>
+                  <input
+                    id="in-deck-blur-intensity"
+                    type="range"
+                    min={BLUR_INTENSITY_BOUNDS.min}
+                    max={BLUR_INTENSITY_BOUNDS.max}
+                    step={1}
+                    value={blurIntensity}
+                    onChange={(e) => onChangeBlurIntensity(Number(e.target.value))}
+                    className="h-1.5 w-full cursor-pointer accent-[#3584E4]"
+                  />
+                </div>
+              </>
+            )}
           </div>
 
           {/* Right Group: Input Behavior Toggles & Size Reset */}

@@ -5,6 +5,7 @@ import {
   DIMENSION_BOUNDS,
   EMOJI_CATEGORIES,
   FULL_ROWS,
+  GlassTone,
   KEY_RADIUS_BOUNDS,
   KEY_SPACING_BOUNDS,
   KeyboardDimensions,
@@ -34,6 +35,8 @@ type ResizeEdge = 'left' | 'right' | 'top' | 'bottom';
 interface KeyboardMockupProps {
   layoutMode: LayoutMode;
   finish: KeyboardFinish;
+  glassTone: GlassTone;
+  blurIntensity: number;
   swipeEnabled: boolean;
   soundEnabled: boolean;
   showTextPreviewBar?: boolean;
@@ -52,6 +55,8 @@ interface KeyboardMockupProps {
   onChangeLayoutMode: (mode: LayoutMode) => void;
   onChangeSplitGap: (gap: SplitGapSize) => void;
   onChangeFinish: (finish: KeyboardFinish) => void;
+  onChangeGlassTone: (tone: GlassTone) => void;
+  onChangeBlurIntensity: (blur: number) => void;
   onChangeKeyRadius: (radius: number) => void;
   onToggleSymmetricalKeys: () => void;
   onChangeKeySpacing: (x: number, y: number) => void;
@@ -92,6 +97,8 @@ interface KeyRectEntry {
 export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
   layoutMode,
   finish,
+  glassTone,
+  blurIntensity,
   swipeEnabled,
   soundEnabled,
   showTextPreviewBar = false,
@@ -110,6 +117,8 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
   onChangeLayoutMode,
   onChangeSplitGap,
   onChangeFinish,
+  onChangeGlassTone,
+  onChangeBlurIntensity,
   onChangeKeyRadius,
   onToggleSymmetricalKeys,
   onChangeKeySpacing,
@@ -762,13 +771,30 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
     }
   };
 
-  const isAdwaitaLight = finish === 'ceramic';
+  const isTransparent = finish === 'transparent';
+  const isAdwaitaLight =
+    finish === 'ceramic' || (isTransparent && glassTone === 'light');
 
-  const shellClasses = isAdwaitaLight
+  const shellClasses = isTransparent
+    ? isAdwaitaLight
+      ? 'bg-white/56 border-white/65 shadow-[0_18px_46px_-12px_rgba(20,24,38,0.22)]'
+      : 'bg-[#161820]/54 border-white/18 shadow-[0_22px_50px_-12px_rgba(0,0,0,0.65)]'
+    : isAdwaitaLight
     ? 'bg-[#EBEBEB] border-[#D2D2D2] shadow-[0_14px_38px_-12px_rgba(36,31,49,0.16)]'
     : 'bg-[#1E1E1E] border-[#333333] shadow-[0_18px_42px_-12px_rgba(0,0,0,0.62)]';
 
-  const barClasses = isAdwaitaLight
+  const shellGlassStyle: React.CSSProperties | undefined = isTransparent
+    ? {
+        backdropFilter: `blur(${blurIntensity}px) saturate(160%)`,
+        WebkitBackdropFilter: `blur(${blurIntensity}px) saturate(160%)`,
+      }
+    : undefined;
+
+  const barClasses = isTransparent
+    ? isAdwaitaLight
+      ? 'bg-white/40 border-white/45 text-[#1E1B29]'
+      : 'bg-black/32 border-white/15 text-white'
+    : isAdwaitaLight
     ? 'bg-[#F6F5F4] border-[#D8D4D0] text-[#241F31]'
     : 'bg-[#242424] border-[#333333] text-white';
 
@@ -869,6 +895,7 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
             key={keyDef.id}
             keyDef={keyDef}
             finish={finish}
+            glassTone={glassTone}
             layoutMode={layoutMode}
             isShift={isShift}
             isCapsLock={isCapsLock}
@@ -998,6 +1025,7 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
         )}
 
         <div
+          style={shellGlassStyle}
           className={`overflow-hidden rounded-2xl border transition-colors duration-200 ${shellClasses} ${
             !isSettingsOpen && activeResizeEdge
               ? 'ring-2 ring-[#3584E4]/65'
@@ -1009,6 +1037,8 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
           {isSettingsOpen ? (
             <KeyboardSettingsView
               finish={finish}
+              glassTone={glassTone}
+              blurIntensity={blurIntensity}
               layoutMode={layoutMode}
               splitGap={splitGap}
               showTextPreviewBar={showTextPreviewBar}
@@ -1027,6 +1057,8 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
               onChangeLayoutMode={onChangeLayoutMode}
               onChangeSplitGap={onChangeSplitGap}
               onChangeFinish={onChangeFinish}
+              onChangeGlassTone={onChangeGlassTone}
+              onChangeBlurIntensity={onChangeBlurIntensity}
               onToggleTextPreviewBar={onToggleTextPreviewBar}
               onToggleSuggestionBar={onToggleSuggestionBar}
               onToggleSwipe={onToggleSwipe}
@@ -1202,6 +1234,7 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
                       selectionStart={selectionStart}
                       selectionEnd={selectionEnd}
                       finish={finish}
+                      glassTone={glassTone}
                       onSetCursorPosition={onSetCursorPosition}
                     />
                   )}
@@ -1228,7 +1261,13 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
                     <>
                       <div
                         className={`grid flex-1 grid-cols-3 divide-x ${
-                          isAdwaitaLight ? 'divide-[#CDC7C2]/70' : 'divide-[#383838]'
+                          isTransparent
+                            ? isAdwaitaLight
+                              ? 'divide-black/10'
+                              : 'divide-white/15'
+                            : isAdwaitaLight
+                            ? 'divide-[#CDC7C2]/70'
+                            : 'divide-[#383838]'
                         }`}
                       >
                         {displayedCandidates.map((cand, idx) => (
@@ -1297,7 +1336,11 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
                             onInsertText(em);
                           }}
                           className={`flex min-h-[36px] items-center justify-center rounded-lg text-xl transition-colors ${
-                            isAdwaitaLight
+                            isTransparent
+                              ? isAdwaitaLight
+                                ? 'hover:bg-white/65 active:bg-white/40'
+                                : 'hover:bg-white/18 active:bg-white/10'
+                              : isAdwaitaLight
                               ? 'hover:bg-white active:bg-[#DAD6D2]'
                               : 'hover:bg-[#383838] active:bg-[#2B2B2B]'
                           }`}
@@ -1317,7 +1360,11 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
                           setLayer(previousLayer);
                         }}
                         className={`h-full rounded-[var(--key-radius,8px)] border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                          isAdwaitaLight
+                          isTransparent
+                            ? isAdwaitaLight
+                              ? 'border-white/55 bg-[#E0E4EE]/48 text-[#1E1B29] hover:bg-[#E0E4EE]/70'
+                              : 'border-white/15 bg-black/32 text-white hover:bg-black/48'
+                            : isAdwaitaLight
                             ? 'border-[#C5C0BA] bg-[#DAD6D2] text-[#241F31] hover:bg-[#CFCAC5]'
                             : 'border-[#1F1F1F] bg-[#2B2B2B] text-white hover:bg-[#353535]'
                         }`}
@@ -1335,6 +1382,10 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
                             className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                               emojiCatId === cat.id
                                 ? 'bg-[#3584E4] text-white'
+                                : isTransparent
+                                ? isAdwaitaLight
+                                  ? 'text-[#1E1B29] hover:bg-white/60'
+                                  : 'text-white/85 hover:bg-white/15'
                                 : isAdwaitaLight
                                 ? 'text-[#3D3846] hover:bg-white/70'
                                 : 'text-[#DEDDDA] hover:bg-[#383838]'
@@ -1355,7 +1406,11 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
                             onBackspace();
                           }}
                           className={`flex h-full w-11 items-center justify-center rounded-[var(--key-radius,8px)] border transition-colors ${
-                            isAdwaitaLight
+                            isTransparent
+                              ? isAdwaitaLight
+                                ? 'border-white/55 bg-[#E0E4EE]/48 text-[#1E1B29] hover:bg-[#E0E4EE]/70'
+                                : 'border-white/15 bg-black/32 text-white hover:bg-black/48'
+                              : isAdwaitaLight
                               ? 'border-[#C5C0BA] bg-[#DAD6D2] text-[#241F31] hover:bg-[#CFCAC5]'
                               : 'border-[#1F1F1F] bg-[#2B2B2B] text-white hover:bg-[#353535]'
                           }`}
@@ -1373,7 +1428,11 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
                             onOpenSettings();
                           }}
                           className={`flex h-full w-11 items-center justify-center rounded-[var(--key-radius,8px)] border transition-colors ${
-                            isAdwaitaLight
+                            isTransparent
+                              ? isAdwaitaLight
+                                ? 'border-white/55 bg-[#E0E4EE]/48 text-[#1E1B29] hover:bg-[#E0E4EE]/70'
+                                : 'border-white/15 bg-black/32 text-white hover:bg-black/48'
+                              : isAdwaitaLight
                               ? 'border-[#C5C0BA] bg-[#DAD6D2] text-[#241F31] hover:bg-[#CFCAC5]'
                               : 'border-[#1F1F1F] bg-[#2B2B2B] text-white hover:bg-[#353535]'
                           }`}
@@ -1389,7 +1448,11 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
                             onHideKeyboard();
                           }}
                           className={`flex h-full w-11 items-center justify-center rounded-[var(--key-radius,8px)] border transition-colors ${
-                            isAdwaitaLight
+                            isTransparent
+                              ? isAdwaitaLight
+                                ? 'border-white/55 bg-[#E0E4EE]/48 text-[#1E1B29] hover:bg-[#E0E4EE]/70'
+                                : 'border-white/15 bg-black/32 text-white hover:bg-black/48'
+                              : isAdwaitaLight
                               ? 'border-[#C5C0BA] bg-[#DAD6D2] text-[#241F31] hover:bg-[#CFCAC5]'
                               : 'border-[#1F1F1F] bg-[#2B2B2B] text-white hover:bg-[#353535]'
                           }`}
@@ -1406,6 +1469,7 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
                       fadingPoints={fadingPoints}
                       isFading={isFadingTrail}
                       finish={finish}
+                      glassTone={glassTone}
                     />
 
                     {layoutMode === 'compact' && (
