@@ -33,8 +33,8 @@ export const SwipeTrailOverlay: React.FC<SwipeTrailOverlayProps> = ({
 
   const pathData = buildSmoothPath(activePts);
   const tip = activePts[activePts.length - 1];
-  const strokeColor = finish === 'ceramic' ? '#2563EB' : '#60A5FA';
-  const glowColor = finish === 'ceramic' ? 'rgba(37, 99, 235, 0.22)' : 'rgba(96, 165, 250, 0.28)';
+  const strokeColor = finish === 'ceramic' ? '#3584E4' : '#62A0EA';
+  const glowColor = finish === 'ceramic' ? 'rgba(53, 132, 228, 0.24)' : 'rgba(98, 160, 234, 0.28)';
 
   return (
     <svg

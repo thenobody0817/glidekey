@@ -42,3 +42,25 @@
   -webkit-user-select: none;
   touch-action: none;
 }
+
+@keyframes caret-blink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0.15;
+  }
+}
+
+.animate-caret-blink {
+  animation: caret-blink 1.05s steps(1, end) infinite;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

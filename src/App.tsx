@@ -3,22 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
-  Columns2,
   Copy,
   Eraser,
   Keyboard,
-  RectangleHorizontal,
-  Smartphone,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { KeyboardMockup } from './components/KeyboardMockup';
 import {
-  CompactAlign,
+  DEFAULT_DIMENSIONS,
+  DEFAULT_KEY_SPACING,
+  KEY_RADIUS_BOUNDS,
+  KEY_SPACING_BOUNDS,
+  KeyboardDimensions,
   KeyboardFinish,
+  KeySpacingConfig,
   LayoutMode,
   SplitGapSize,
 } from './data/keyboardLayouts';
@@ -28,7 +28,7 @@ const PRACTICE_PHRASES = [
   'quick brown fox',
   'smooth swipe typing',
   'compact full split',
-  'design prototype test',
+  'fedora gnome desktop',
 ];
 
 const LAYOUT_SPECS: {
@@ -41,23 +41,23 @@ const LAYOUT_SPECS: {
   {
     mode: 'compact',
     title: 'Compact',
-    footprint: '408px max width · 10 columns',
+    footprint: '420px default · 10 columns',
     rows: '4 rows with ?123 & #+= layers',
     summary:
-      'Sized for single-handed thumb reach and floating overlay placement. Supports left, center, and right docking.',
+      'Sized for single-handed thumb reach and centered floating GNOME Shell overlay placement.',
   },
   {
     mode: 'full',
     title: 'Full',
-    footprint: '920px max width · 14 columns',
+    footprint: '900px default · 14 columns',
     rows: '5 rows with dedicated number row',
     summary:
-      'Desktop and tablet landscape deck featuring direct number keys, bracket punctuation, Tab, Caps Lock, and cursor arrows.',
+      'Desktop and tablet landscape deck featuring direct number keys, Super_L, Tab, Caps Lock, bracket punctuation, and cursor arrows.',
   },
   {
     mode: 'split',
     title: 'Split',
-    footprint: '860px max width · dual 5-column wings',
+    footprint: '820px default · dual 5-column wings',
     rows: '4 rows with mirrored thumb spacebars',
     summary:
       'Separates letter blocks into left and right ergonomic wings with an adjustable center bridge while preserving cross-gap swipe decoding.',
@@ -69,20 +69,143 @@ export default function App() {
   const [finish, setFinish] = useState<KeyboardFinish>('ceramic');
   const [swipeEnabled, setSwipeEnabled] = useState<boolean>(true);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
-  const [compactAlign, setCompactAlign] = useState<CompactAlign>('center');
   const [splitGap, setSplitGap] = useState<SplitGapSize>('standard');
+  const [dimensionsByLayout, setDimensionsByLayout] = useState<
+    Record<LayoutMode, KeyboardDimensions>
+  >(DEFAULT_DIMENSIONS);
+  const [keySpacingByLayout, setKeySpacingByLayout] = useState<
+    Record<LayoutMode, KeySpacingConfig>
+  >(DEFAULT_KEY_SPACING);
 
-  const [text, setText] = useState<string>('Try swiping across keys or switch layouts below.');
+  const [text, setText] = useState<string>('Try swiping across keys or drag the edge handles to resize.');
   const [selection, setSelection] = useState<{ start: number; end: number }>({
-    start: 49,
-    end: 49,
+    start: 60,
+    end: 60,
   });
-  const selectionRef = useRef<{ start: number; end: number }>({ start: 49, end: 49 });
+  const selectionRef = useRef<{ start: number; end: number }>({ start: 60, end: 60 });
   const [copied, setCopied] = useState<boolean>(false);
   const [targetPhrase, setTargetPhrase] = useState<string | null>(null);
   const [lastSwipedWord, setLastSwipedWord] = useState<string | null>(null);
+  const [lastSystemKey, setLastSystemKey] = useState<string | null>(null);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState<boolean>(true);
+  const [showTextPreviewBar, setShowTextPreviewBar] = useState<boolean>(false);
+  const [showSuggestionBar, setShowSuggestionBar] = useState<boolean>(true);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [isResizeMode, setIsResizeMode] = useState<boolean>(false);
+  const [isRoundnessMode, setIsRoundnessMode] = useState<boolean>(false);
+  const [isSpacingMode, setIsSpacingMode] = useState<boolean>(false);
+  const [keyRadius, setKeyRadius] = useState<number>(KEY_RADIUS_BOUNDS.default);
+  const [symmetricalKeys, setSymmetricalKeys] = useState<boolean>(false);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!isSettingsOpen && !isResizeMode && !isRoundnessMode && !isSpacingMode) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isSettingsOpen) {
+          setIsSettingsOpen(false);
+        } else if (isResizeMode) {
+          setIsResizeMode(false);
+        } else if (isRoundnessMode) {
+          setIsRoundnessMode(false);
+        } else if (isSpacingMode) {
+          setIsSpacingMode(false);
+        }
+      }
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [isSettingsOpen, isResizeMode, isRoundnessMode, isSpacingMode]);
+
+  const activeDimensions = dimensionsByLayout[layoutMode];
+  const activeKeySpacing = keySpacingByLayout[layoutMode];
+  const defaultDimensions = DEFAULT_DIMENSIONS[layoutMode];
+  const isCustomSized =
+    activeDimensions.width !== defaultDimensions.width ||
+    activeDimensions.height !== defaultDimensions.height;
+  const isCustomRadius = keyRadius !== KEY_RADIUS_BOUNDS.default || symmetricalKeys;
+  const isCustomSpacing =
+    activeKeySpacing.x !== KEY_SPACING_BOUNDS.defaultX ||
+    activeKeySpacing.y !== KEY_SPACING_BOUNDS.defaultY;
+
+  const handleResizeChange = useCallback(
+    (next: KeyboardDimensions) => {
+      setDimensionsByLayout((prev) => ({
+        ...prev,
+        [layoutMode]: next,
+      }));
+    },
+    [layoutMode]
+  );
+
+  const handleResetSize = () => {
+    setDimensionsByLayout((prev) => ({
+      ...prev,
+      [layoutMode]: DEFAULT_DIMENSIONS[layoutMode],
+    }));
+  };
+
+  const handleStartResize = () => {
+    setIsRoundnessMode(false);
+    setIsSpacingMode(false);
+    setIsResizeMode(true);
+    setIsSettingsOpen(false);
+  };
+
+  const handleToggleResizeMode = () => {
+    if (isResizeMode || isCustomSized) {
+      setIsResizeMode(false);
+      handleResetSize();
+    } else {
+      handleStartResize();
+    }
+  };
+
+  const handleStartRoundness = () => {
+    setIsResizeMode(false);
+    setIsSpacingMode(false);
+    setIsRoundnessMode(true);
+    setIsSettingsOpen(false);
+  };
+
+  const handleToggleRoundnessMode = () => {
+    if (isRoundnessMode || isCustomRadius) {
+      setIsRoundnessMode(false);
+      setKeyRadius(KEY_RADIUS_BOUNDS.default);
+      setSymmetricalKeys(false);
+    } else {
+      handleStartRoundness();
+    }
+  };
+
+  const handleStartSpacing = () => {
+    setIsResizeMode(false);
+    setIsRoundnessMode(false);
+    setIsSpacingMode(true);
+    setIsSettingsOpen(false);
+  };
+
+  const handleToggleSpacingMode = () => {
+    if (isSpacingMode || isCustomSpacing) {
+      setIsSpacingMode(false);
+      setKeySpacingByLayout((prev) => ({
+        ...prev,
+        [layoutMode]: DEFAULT_KEY_SPACING[layoutMode],
+      }));
+    } else {
+      handleStartSpacing();
+    }
+  };
+
+  const handleChangeKeySpacing = (x: number, y: number) => {
+    setKeySpacingByLayout((prev) => ({
+      ...prev,
+      [layoutMode]: { x, y },
+    }));
+  };
 
   const syncSelectionFromEl = useCallback(() => {
     const el = textareaRef.current;
@@ -110,6 +233,7 @@ export default function App() {
 
   const handleInsertText = useCallback(
     (snippet: string) => {
+      setLastSystemKey(null);
       setText((prev) => {
         const cur = selectionRef.current;
         const start = Math.min(cur.start, prev.length);
@@ -124,6 +248,7 @@ export default function App() {
   );
 
   const handleBackspace = useCallback(() => {
+    setLastSystemKey(null);
     setText((prev) => {
       const cur = selectionRef.current;
       const start = Math.min(cur.start, prev.length);
@@ -166,6 +291,7 @@ export default function App() {
   const handleClearText = () => {
     setText('');
     setLastSwipedWord(null);
+    setLastSystemKey(null);
     applyCursorAfterRender(0);
   };
 
@@ -183,6 +309,7 @@ export default function App() {
     setTargetPhrase(phrase);
     setText('');
     setLastSwipedWord(null);
+    setLastSystemKey(null);
     applyCursorAfterRender(0);
   };
 
@@ -198,7 +325,7 @@ export default function App() {
   }, [targetPhrase, text]);
 
   return (
-    <div className="min-h-screen bg-[#F4F5F7] text-[#111318]">
+    <div className="min-h-screen bg-[#F4F5F7] text-[#241F31]">
       {/* Top Bar Contract: Brand wordmark — Concise single-line nav links — 1 primary action */}
       <header className="border-b border-slate-200/90 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-4 py-3.5 sm:px-6">
@@ -233,7 +360,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleCopyText}
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#241F31] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#352E47] whitespace-nowrap shrink-0"
           >
             {copied ? (
               <>
@@ -256,23 +383,33 @@ export default function App() {
           {/* Header & Compose Viewport */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px] text-balance">
-                On-Screen Keyboard Mockup
+              <h1 className="text-2xl font-bold tracking-tight text-[#241F31] sm:text-[28px] text-balance">
+                GNOME On-Screen Keyboard Mockup
               </h1>
               <p className="mt-1 text-sm text-slate-600">
-                Click and drag across keys to swipe-type, tap keys individually, and switch form factors live.
+                Swipe across keys, switch Compact, Full, and Split layouts, and resize width and height from Settings.
               </p>
             </div>
 
-            <div className="flex items-center gap-3 text-xs text-slate-500 font-mono tabular-nums whitespace-nowrap shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-500 font-mono tabular-nums whitespace-nowrap shrink-0">
+              <span>{activeDimensions.width} × {activeDimensions.height} px</span>
+              <span aria-hidden="true">·</span>
               <span>{stats.words} words</span>
               <span aria-hidden="true">·</span>
               <span>{stats.chars} chars</span>
               {lastSwipedWord && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-blue-600 font-medium">
+                  <span className="text-[#1C71D8] font-medium">
                     swiped "{lastSwipedWord}"
+                  </span>
+                </>
+              )}
+              {lastSystemKey && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#1C71D8] font-medium">
+                    XKB: {lastSystemKey}
                   </span>
                 </>
               )}
@@ -317,11 +454,14 @@ export default function App() {
                 setSelection(nextSel);
               }}
               onSelect={syncSelectionFromEl}
-              onClick={syncSelectionFromEl}
+              onClick={() => {
+                syncSelectionFromEl();
+                setIsKeyboardVisible(true);
+              }}
               onKeyUp={syncSelectionFromEl}
               rows={3}
               placeholder="Tap keys or drag a continuous swipe path across the keyboard below..."
-              className="w-full resize-none bg-transparent text-base leading-relaxed text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-lg"
+              className="w-full resize-none bg-transparent text-base leading-relaxed text-[#241F31] placeholder:text-slate-400 focus:outline-none sm:text-lg"
             />
 
             <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
@@ -344,177 +484,83 @@ export default function App() {
             </div>
           </div>
 
-          {/* Interactive Toolbar & Keyboard Stage */}
-          <div className="rounded-2xl border border-slate-200 bg-[#EAECEF] p-4 sm:p-6">
-            {/* Toolbar Controls */}
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-              {/* Primary 3-Layout Segmented Switcher */}
-              <div
-                role="tablist"
-                aria-label="Keyboard layout mode"
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/80 p-1"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={layoutMode === 'compact'}
-                  onClick={() => setLayoutMode('compact')}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    layoutMode === 'compact'
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Smartphone className="h-3.5 w-3.5" />
-                  Compact
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={layoutMode === 'full'}
-                  onClick={() => setLayoutMode('full')}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    layoutMode === 'full'
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <RectangleHorizontal className="h-3.5 w-3.5" />
-                  Full
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={layoutMode === 'split'}
-                  onClick={() => setLayoutMode('split')}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    layoutMode === 'split'
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Columns2 className="h-3.5 w-3.5" />
-                  Split
-                </button>
-              </div>
-
-              {/* Contextual Form-Factor Controls + Finish / Swipe / Audio */}
-              <div className="flex flex-wrap items-center gap-2.5">
-                {layoutMode === 'compact' && (
-                  <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/80 p-1">
-                    {(['left', 'center', 'right'] as CompactAlign[]).map((align) => (
-                      <button
-                        key={align}
-                        type="button"
-                        onClick={() => setCompactAlign(align)}
-                        className={`rounded-lg px-2.5 py-1.5 text-xs font-medium capitalize transition-colors whitespace-nowrap shrink-0 ${
-                          compactAlign === align
-                            ? 'bg-blue-600 text-white'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        {align}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {layoutMode === 'split' && (
-                  <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/80 p-1">
-                    {(['narrow', 'standard', 'wide'] as SplitGapSize[]).map((gap) => (
-                      <button
-                        key={gap}
-                        type="button"
-                        onClick={() => setSplitGap(gap)}
-                        className={`rounded-lg px-2.5 py-1.5 text-xs font-medium capitalize transition-colors whitespace-nowrap shrink-0 ${
-                          splitGap === gap
-                            ? 'bg-blue-600 text-white'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        {gap} Gap
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {/* Swipe Toggle */}
-                <button
-                  type="button"
-                  onClick={() => setSwipeEnabled((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    swipeEnabled
-                      ? 'border-blue-200 bg-blue-50 text-blue-700'
-                      : 'border-slate-200 bg-white/80 text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Keyboard className="h-3.5 w-3.5" />
-                  Swipe: {swipeEnabled ? 'On' : 'Off'}
-                </button>
-
-                {/* Shell Finish Toggle */}
-                <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/80 p-1">
+          {/* Active Keyboard Deck Stage */}
+          <div className="rounded-2xl border border-slate-200 bg-[#E6E8EC] p-4 sm:p-6">
+            <div className="py-2 sm:py-3">
+              {isKeyboardVisible ? (
+                <KeyboardMockup
+                  layoutMode={layoutMode}
+                  finish={finish}
+                  swipeEnabled={swipeEnabled}
+                  soundEnabled={soundEnabled}
+                  showTextPreviewBar={showTextPreviewBar}
+                  showSuggestionBar={showSuggestionBar}
+                  isSettingsOpen={isSettingsOpen}
+                  isResizeMode={isResizeMode}
+                  isRoundnessMode={isRoundnessMode}
+                  isSpacingMode={isSpacingMode}
+                  keyRadius={keyRadius}
+                  symmetricalKeys={symmetricalKeys}
+                  splitGap={splitGap}
+                  keySpacing={activeKeySpacing}
+                  dimensions={activeDimensions}
+                  isCustomSized={isCustomSized}
+                  onResizeChange={handleResizeChange}
+                  onChangeLayoutMode={setLayoutMode}
+                  onChangeSplitGap={setSplitGap}
+                  onChangeFinish={setFinish}
+                  onChangeKeyRadius={setKeyRadius}
+                  onToggleSymmetricalKeys={() => setSymmetricalKeys((v) => !v)}
+                  onChangeKeySpacing={handleChangeKeySpacing}
+                  onToggleTextPreviewBar={() => setShowTextPreviewBar((v) => !v)}
+                  onToggleSuggestionBar={() => setShowSuggestionBar((v) => !v)}
+                  onToggleSwipe={() => setSwipeEnabled((v) => !v)}
+                  onToggleSound={() => setSoundEnabled((v) => !v)}
+                  onToggleRoundnessMode={handleToggleRoundnessMode}
+                  onStartRoundness={handleStartRoundness}
+                  onExitRoundnessMode={() => setIsRoundnessMode(false)}
+                  onToggleSpacingMode={handleToggleSpacingMode}
+                  onStartSpacing={handleStartSpacing}
+                  onExitSpacingMode={() => setIsSpacingMode(false)}
+                  onToggleResizeMode={handleToggleResizeMode}
+                  onStartResize={handleStartResize}
+                  onExitResizeMode={() => setIsResizeMode(false)}
+                  onResetSize={handleResetSize}
+                  onOpenSettings={() => setIsSettingsOpen(true)}
+                  onCloseSettings={() => setIsSettingsOpen(false)}
+                  text={text}
+                  selectionStart={selection.start}
+                  selectionEnd={selection.end}
+                  onInsertText={handleInsertText}
+                  onBackspace={handleBackspace}
+                  onReplaceWordRange={handleReplaceWordRange}
+                  onMoveCursor={handleMoveCursor}
+                  onSetCursorPosition={applyCursorAfterRender}
+                  onSwipeWordCommitted={setLastSwipedWord}
+                  onSystemKey={setLastSystemKey}
+                  onHideKeyboard={() => {
+                    setIsSettingsOpen(false);
+                    setIsResizeMode(false);
+                    setIsRoundnessMode(false);
+                    setIsSpacingMode(false);
+                    setIsKeyboardVisible(false);
+                  }}
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-white/60 py-10 text-center">
+                  <p className="text-sm font-medium text-slate-700">
+                    On-screen keyboard hidden (simulates GNOME Shell <code className="font-mono text-xs">Main.keyboard.close()</code>)
+                  </p>
                   <button
                     type="button"
-                    onClick={() => setFinish('ceramic')}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      finish === 'ceramic'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-500 hover:text-slate-900'
-                    }`}
+                    onClick={() => setIsKeyboardVisible(true)}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#241F31] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#352E47]"
                   >
-                    Ceramic
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFinish('obsidian')}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      finish === 'obsidian'
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-500 hover:text-slate-900'
-                    }`}
-                  >
-                    Obsidian
+                    <Keyboard className="h-4 w-4" />
+                    Show Keyboard
                   </button>
                 </div>
-
-                {/* Audio Feedback Toggle */}
-                <button
-                  type="button"
-                  onClick={() => setSoundEnabled((v) => !v)}
-                  aria-label={soundEnabled ? 'Mute key audio' : 'Enable key audio'}
-                  className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
-                    soundEnabled
-                      ? 'border-slate-300 bg-white text-slate-900'
-                      : 'border-slate-200 bg-white/80 text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  {soundEnabled ? (
-                    <Volume2 className="h-4 w-4" />
-                  ) : (
-                    <VolumeX className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Active Keyboard Mockup Deck */}
-            <div className="py-2 sm:py-4">
-              <KeyboardMockup
-                layoutMode={layoutMode}
-                finish={finish}
-                swipeEnabled={swipeEnabled}
-                soundEnabled={soundEnabled}
-                compactAlign={compactAlign}
-                splitGap={splitGap}
-                text={text}
-                selectionStart={selection.start}
-                onInsertText={handleInsertText}
-                onBackspace={handleBackspace}
-                onReplaceWordRange={handleReplaceWordRange}
-                onMoveCursor={handleMoveCursor}
-                onSwipeWordCommitted={setLastSwipedWord}
-              />
+              )}
             </div>
           </div>
         </section>
@@ -523,7 +569,7 @@ export default function App() {
         <section id="try-phrases" className="mt-10 border-t border-slate-200 pt-8">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-[#241F31]">
                 Sample Swipe Phrases
               </h2>
               <p className="mt-0.5 text-sm text-slate-600">
@@ -540,7 +586,7 @@ export default function App() {
                     onClick={() => handleSelectPhrase(phrase)}
                     className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       isActive
-                        ? 'border-blue-600 bg-blue-600 text-white'
+                        ? 'border-[#3584E4] bg-[#3584E4] text-white'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-900'
                     }`}
                   >
@@ -554,7 +600,7 @@ export default function App() {
 
         {/* Layout Specifications */}
         <section id="layout-guide" className="mt-10 border-t border-slate-200 pt-8 pb-6">
-          <h2 className="text-base font-semibold text-slate-900">
+          <h2 className="text-base font-semibold text-[#241F31]">
             Layout Specifications
           </h2>
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -565,13 +611,13 @@ export default function App() {
                   key={spec.mode}
                   className={`flex flex-col justify-between rounded-2xl border p-5 transition-colors ${
                     active
-                      ? 'border-blue-600/40 bg-white'
+                      ? 'border-[#3584E4]/50 bg-white'
                       : 'border-slate-200 bg-white/70'
                   }`}
                 >
                   <div>
                     <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="text-base font-semibold text-slate-900">
+                      <h3 className="text-base font-semibold text-[#241F31]">
                         {spec.title}
                       </h3>
                       <span className="font-mono text-[11px] text-slate-500">
@@ -593,8 +639,8 @@ export default function App() {
                       onClick={() => setLayoutMode(spec.mode)}
                       className={`text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         active
-                          ? 'text-blue-600'
-                          : 'text-slate-900 hover:text-blue-600'
+                          ? 'text-[#1C71D8]'
+                          : 'text-[#241F31] hover:text-[#1C71D8]'
                       }`}
                     >
                       {active ? 'Selected' : `Use ${spec.title}`}

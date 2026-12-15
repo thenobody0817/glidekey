@@ -1,11 +1,16 @@
 import React from 'react';
 import {
   ArrowBigUp,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CornerDownLeft,
   Delete,
   ArrowRightToLine,
+  LayoutGrid,
+  Mic,
+  Smile,
+  Wrench,
 } from 'lucide-react';
 import { KeyDef, KeyboardFinish, LayoutMode } from '../data/keyboardLayouts';
 
@@ -17,7 +22,10 @@ interface KeyCapProps {
   isCapsLock: boolean;
   isActive: boolean;
   isSwipeHovered: boolean;
+  isVoiceActive?: boolean;
+  isEmojiActive?: boolean;
   showPopup: boolean;
+  fixedSize?: { width: number; height: number } | null;
   registerKeyRef: (keyId: string, swipeChar: string | undefined, el: HTMLButtonElement | null) => void;
 }
 
@@ -29,7 +37,10 @@ export const KeyCap: React.FC<KeyCapProps> = ({
   isCapsLock,
   isActive,
   isSwipeHovered,
+  isVoiceActive = false,
+  isEmojiActive = false,
   showPopup,
+  fixedSize = null,
   registerKeyRef,
 }) => {
   const isUpper = isShift || isCapsLock;
@@ -47,41 +58,41 @@ export const KeyCap: React.FC<KeyCapProps> = ({
     (keyDef.type === 'shift' && (isShift || isCapsLock)) ||
     (keyDef.type === 'caps' && isCapsLock);
 
-  const isCeramic = finish === 'ceramic';
+  const isToggleHighlighted =
+    (keyDef.type === 'voice' && isVoiceActive) ||
+    (keyDef.type === 'emoji' && isEmojiActive);
 
-  // Surface colors tuned for Ceramic Light vs Obsidian Dark hardware finishes
+  const isAdwaitaLight = finish === 'ceramic';
+
+  // GNOME Adwaita Light & Dark surface palette
   let surfaceClass = '';
   if (isSwipeHovered) {
-    surfaceClass = isCeramic
-      ? 'bg-blue-50 text-blue-700 border-blue-400 shadow-[0_0_14px_rgba(37,99,235,0.28)]'
-      : 'bg-[#2A3B5E] text-blue-200 border-blue-400/75 shadow-[0_0_16px_rgba(96,165,250,0.32)]';
+    surfaceClass = isAdwaitaLight
+      ? 'bg-[#E5F0FC] text-[#1C71D8] border-[#3584E4] shadow-[0_0_14px_rgba(53,132,228,0.28)]'
+      : 'bg-[#263C5A] text-[#99C1F1] border-[#62A0EA]/80 shadow-[0_0_16px_rgba(98,160,234,0.34)]';
+  } else if (isToggleHighlighted) {
+    surfaceClass = isAdwaitaLight
+      ? 'bg-[#3584E4] text-white border-[#1C71D8]'
+      : 'bg-[#3584E4] text-white border-[#62A0EA]';
   } else if (isShiftActive) {
-    surfaceClass = isCeramic
-      ? 'bg-slate-900 text-white border-slate-950'
-      : 'bg-blue-500 text-white border-blue-400';
+    surfaceClass = isAdwaitaLight
+      ? 'bg-[#241F31] text-white border-[#1A1624]'
+      : 'bg-[#3584E4] text-white border-[#62A0EA]';
   } else if (keyDef.type === 'enter') {
-    surfaceClass = isCeramic
-      ? 'bg-blue-600 text-white border-blue-700 hover:bg-blue-700'
-      : 'bg-blue-600 text-white border-blue-500 hover:bg-blue-500';
+    surfaceClass = isAdwaitaLight
+      ? 'bg-[#3584E4] text-white border-[#1C71D8] hover:bg-[#1C71D8]'
+      : 'bg-[#3584E4] text-white border-[#1C71D8] hover:bg-[#62A0EA]';
   } else if (isActionKey) {
-    surfaceClass = isCeramic
-      ? 'bg-[#D7DBE3] text-slate-800 border-[#C6CBD6] hover:bg-[#CDD2DC]'
-      : 'bg-[#262932] text-slate-200 border-[#1A1C22] hover:bg-[#2F333E]';
+    surfaceClass = isAdwaitaLight
+      ? 'bg-[#DAD6D2] text-[#241F31] border-[#C5C0BA] hover:bg-[#CFCAC5]'
+      : 'bg-[#2B2B2B] text-[#EEEEEC] border-[#1F1F1F] hover:bg-[#353535]';
   } else {
-    surfaceClass = isCeramic
-      ? 'bg-white text-slate-900 border-[#D5D8E0] hover:bg-slate-50'
-      : 'bg-[#363A45] text-slate-100 border-[#22252D] hover:bg-[#404552]';
+    surfaceClass = isAdwaitaLight
+      ? 'bg-white text-[#241F31] border-[#CDC7C2] hover:bg-[#F6F5F4]'
+      : 'bg-[#383838] text-white border-[#242424] hover:bg-[#424242]';
   }
 
-  const heightClass =
-    layoutMode === 'compact'
-      ? 'h-11 sm:h-12'
-      : layoutMode === 'full'
-      ? 'h-11 sm:h-[46px]'
-      : 'h-11 sm:h-12';
-
-  const radiusClass =
-    layoutMode === 'compact' ? 'rounded-[7px]' : 'rounded-[8px]';
+  const radiusClass = 'rounded-[var(--key-radius,8px)]';
 
   const renderIconOrText = () => {
     switch (keyDef.type) {
@@ -99,8 +110,8 @@ export const KeyCap: React.FC<KeyCapProps> = ({
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 isCapsLock
-                  ? isCeramic
-                    ? 'bg-emerald-400'
+                  ? isAdwaitaLight
+                    ? 'bg-[#3584E4]'
                     : 'bg-white'
                   : 'bg-current opacity-25'
               }`}
@@ -108,6 +119,21 @@ export const KeyCap: React.FC<KeyCapProps> = ({
             Caps
           </span>
         );
+      case 'super':
+        return (
+          <span className="flex items-center gap-1 text-[11px] font-medium tracking-tight">
+            <LayoutGrid className="h-3.5 w-3.5" strokeWidth={2} />
+            <span className="hidden sm:inline">Super</span>
+          </span>
+        );
+      case 'emoji':
+        return <Smile className="h-[17px] w-[17px]" strokeWidth={1.9} />;
+      case 'voice':
+        return <Mic className="h-[17px] w-[17px]" strokeWidth={1.9} />;
+      case 'settings':
+        return <Wrench className="h-[16px] w-[16px]" strokeWidth={1.9} />;
+      case 'hide':
+        return <ChevronDown className="h-[18px] w-[18px]" strokeWidth={2} />;
       case 'backspace':
         return <Delete className="h-[18px] w-[18px]" strokeWidth={1.9} />;
       case 'enter':
@@ -146,12 +172,31 @@ export const KeyCap: React.FC<KeyCapProps> = ({
       ref={(el) => registerKeyRef(keyDef.id, keyDef.swipeChar, el)}
       type="button"
       data-key-id={keyDef.id}
+      data-xkb-sym={keyDef.xkbSym}
+      data-gnome-action={keyDef.gnomeAction}
       data-pressed={isActive ? 'true' : 'false'}
       aria-label={keyDef.label}
+      title={
+        keyDef.type === 'voice'
+          ? 'Voice input (placeholder hook)'
+          : keyDef.type === 'settings'
+          ? 'Open keyboard settings'
+          : keyDef.label
+      }
       onMouseDown={(e) => e.preventDefault()}
-      style={{ flexGrow: keyDef.width ?? 1, flexBasis: 0 }}
-      className={`relative flex items-center justify-center select-none border transition-[transform,background-color,border-color,box-shadow,color] duration-150 focus-visible:outline-2 focus-visible:outline-blue-500 ${heightClass} ${radiusClass} ${surfaceClass} ${
-        isSwipeHovered ? 'z-10 scale-[1.04]' : isCeramic ? 'keycap-light' : 'keycap-dark'
+      style={
+        fixedSize
+          ? {
+              width: `${fixedSize.width}px`,
+              height: `${fixedSize.height}px`,
+              flexShrink: 0,
+            }
+          : { flexGrow: keyDef.width ?? 1, flexBasis: 0 }
+      }
+      className={`relative flex ${
+        fixedSize ? '' : 'h-full min-h-[22px]'
+      } items-center justify-center select-none border transition-[transform,background-color,border-color,box-shadow,color] duration-150 focus-visible:outline-2 focus-visible:outline-[#3584E4] ${radiusClass} ${surfaceClass} ${
+        isSwipeHovered ? 'z-10 scale-[1.04]' : isAdwaitaLight ? 'keycap-light' : 'keycap-dark'
       } ${isActive ? 'translate-y-[1px] scale-[0.97]' : ''}`}
     >
       {/* Secondary top-right hint (numbers on Compact/Split or shifted glyph on Full) */}
@@ -159,10 +204,12 @@ export const KeyCap: React.FC<KeyCapProps> = ({
         <span
           className={`pointer-events-none absolute top-1 right-1.5 font-mono text-[9px] leading-none transition-colors duration-150 ${
             isSwipeHovered
-              ? isCeramic
-                ? 'text-blue-500'
-                : 'text-blue-300'
-              : 'text-slate-400'
+              ? isAdwaitaLight
+                ? 'text-[#3584E4]'
+                : 'text-[#99C1F1]'
+              : isAdwaitaLight
+              ? 'text-[#77767B]'
+              : 'text-[#9A9996]'
           }`}
         >
           {keyDef.subLabel}
@@ -175,7 +222,7 @@ export const KeyCap: React.FC<KeyCapProps> = ({
         keyDef.shiftLabel !== keyDef.label.toUpperCase() && (
           <span
             className={`pointer-events-none absolute top-1 left-1.5 font-mono text-[9px] leading-none ${
-              isCeramic ? 'text-slate-400' : 'text-slate-400'
+              isAdwaitaLight ? 'text-[#77767B]' : 'text-[#9A9996]'
             }`}
           >
             {keyDef.shiftLabel}
@@ -189,9 +236,9 @@ export const KeyCap: React.FC<KeyCapProps> = ({
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute -top-12 left-1/2 z-40 flex h-11 w-10 -translate-x-1/2 items-center justify-center rounded-lg border text-xl font-semibold shadow-lg transition-transform duration-75 ${
-            isCeramic
-              ? 'border-slate-200 bg-white text-slate-900'
-              : 'border-slate-600 bg-[#434856] text-white'
+            isAdwaitaLight
+              ? 'border-[#CDC7C2] bg-white text-[#241F31]'
+              : 'border-[#4A4A4A] bg-[#454545] text-white'
           }`}
         >
           {displayLabel}

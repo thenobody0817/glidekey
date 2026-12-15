@@ -1,11 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeftRight, ArrowUpDown, ChevronDown, Delete, Mic, Move, Scaling, Square, SquareRoundCorner, Wrench } from 'lucide-react';
 import {
   COMPACT_ROWS,
-  CompactAlign,
+  DIMENSION_BOUNDS,
+  EMOJI_CATEGORIES,
   FULL_ROWS,
+  KEY_RADIUS_BOUNDS,
+  KEY_SPACING_BOUNDS,
+  KeyboardDimensions,
   KeyboardFinish,
   KeyboardLayer,
   KeyDef,
+  KeySpacingConfig,
   LayoutMode,
   SPLIT_ROWS,
   SplitGapSize,
@@ -19,22 +25,63 @@ import {
 } from '../utils/swipeDecoder';
 import { playKeyTapSound, playSwipeCommitSound } from '../utils/sound';
 import { KeyCap } from './KeyCap';
+import { KeyboardSettingsView } from './KeyboardSettingsView';
 import { SwipeTrailOverlay } from './SwipeTrailOverlay';
+import { TextPreviewBar } from './TextPreviewBar';
+
+type ResizeEdge = 'left' | 'right' | 'top' | 'bottom';
 
 interface KeyboardMockupProps {
   layoutMode: LayoutMode;
   finish: KeyboardFinish;
   swipeEnabled: boolean;
   soundEnabled: boolean;
-  compactAlign: CompactAlign;
+  showTextPreviewBar?: boolean;
+  showSuggestionBar?: boolean;
+  isSettingsOpen: boolean;
+  isResizeMode: boolean;
+  isRoundnessMode: boolean;
+  isSpacingMode: boolean;
+  keyRadius: number;
+  symmetricalKeys: boolean;
   splitGap: SplitGapSize;
+  keySpacing: KeySpacingConfig;
+  dimensions: KeyboardDimensions;
+  isCustomSized: boolean;
+  onResizeChange: (next: KeyboardDimensions) => void;
+  onChangeLayoutMode: (mode: LayoutMode) => void;
+  onChangeSplitGap: (gap: SplitGapSize) => void;
+  onChangeFinish: (finish: KeyboardFinish) => void;
+  onChangeKeyRadius: (radius: number) => void;
+  onToggleSymmetricalKeys: () => void;
+  onChangeKeySpacing: (x: number, y: number) => void;
+  onToggleTextPreviewBar: () => void;
+  onToggleSuggestionBar: () => void;
+  onToggleSwipe: () => void;
+  onToggleSound: () => void;
+  onToggleRoundnessMode: () => void;
+  onStartRoundness: () => void;
+  onExitRoundnessMode: () => void;
+  onToggleSpacingMode: () => void;
+  onStartSpacing: () => void;
+  onExitSpacingMode: () => void;
+  onToggleResizeMode: () => void;
+  onStartResize: () => void;
+  onExitResizeMode: () => void;
+  onResetSize: () => void;
+  onOpenSettings: () => void;
+  onCloseSettings: () => void;
   text: string;
   selectionStart: number;
+  selectionEnd: number;
   onInsertText: (snippet: string) => void;
   onBackspace: () => void;
   onReplaceWordRange: (start: number, end: number, replacement: string) => void;
   onMoveCursor: (delta: number) => void;
+  onSetCursorPosition: (pos: number) => void;
   onSwipeWordCommitted?: (word: string) => void;
+  onSystemKey?: (actionOrSym: string) => void;
+  onHideKeyboard: () => void;
 }
 
 interface KeyRectEntry {
@@ -47,17 +94,57 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
   finish,
   swipeEnabled,
   soundEnabled,
-  compactAlign,
+  showTextPreviewBar = false,
+  showSuggestionBar = true,
+  isSettingsOpen,
+  isResizeMode,
+  isRoundnessMode,
+  isSpacingMode,
+  keyRadius,
+  symmetricalKeys,
   splitGap,
+  keySpacing,
+  dimensions,
+  isCustomSized,
+  onResizeChange,
+  onChangeLayoutMode,
+  onChangeSplitGap,
+  onChangeFinish,
+  onChangeKeyRadius,
+  onToggleSymmetricalKeys,
+  onChangeKeySpacing,
+  onToggleTextPreviewBar,
+  onToggleSuggestionBar,
+  onToggleSwipe,
+  onToggleSound,
+  onToggleRoundnessMode,
+  onStartRoundness,
+  onExitRoundnessMode,
+  onToggleSpacingMode,
+  onStartSpacing,
+  onExitSpacingMode,
+  onToggleResizeMode,
+  onStartResize,
+  onExitResizeMode,
+  onResetSize,
+  onOpenSettings,
+  onCloseSettings,
   text,
   selectionStart,
+  selectionEnd,
   onInsertText,
   onBackspace,
   onReplaceWordRange,
   onMoveCursor,
+  onSetCursorPosition,
   onSwipeWordCommitted,
+  onSystemKey,
+  onHideKeyboard,
 }) => {
   const [layer, setLayer] = useState<KeyboardLayer>('letters');
+  const [previousLayer, setPreviousLayer] = useState<'letters' | 'numbers' | 'symbols'>('letters');
+  const [emojiCatId, setEmojiCatId] = useState<string>(EMOJI_CATEGORIES[0].id);
+  const [isVoiceActive, setIsVoiceActive] = useState<boolean>(false);
   const [isShift, setIsShift] = useState<boolean>(false);
   const [isCapsLock, setIsCapsLock] = useState<boolean>(false);
 
@@ -69,6 +156,19 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
   const [isFadingTrail, setIsFadingTrail] = useState<boolean>(false);
   const [hoveredSwipeKeyId, setHoveredSwipeKeyId] = useState<string | null>(null);
   const [liveSwipeChars, setLiveSwipeChars] = useState<string[]>([]);
+
+  // Resize handle state
+  const [activeResizeEdge, setActiveResizeEdge] = useState<ResizeEdge | null>(null);
+  const stageWrapperRef = useRef<HTMLDivElement | null>(null);
+  const resizeSessionRef = useRef<{
+    edge: ResizeEdge;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startW: number;
+    startH: number;
+    maxAvailWidth: number;
+  } | null>(null);
 
   // Word candidates & last-committed swipe tracking for tap-to-swap
   const [swipeCandidates, setSwipeCandidates] = useState<string[]>([]);
@@ -94,6 +194,8 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
   // Keep a lookup table of currently rendered KeyDefs
   const currentKeyDefs = useMemo(() => {
     const map = new Map<string, KeyDef>();
+    if (layer === 'emoji') return map;
+
     const addRows = (rows: KeyDef[][]) => {
       for (const r of rows) for (const k of r) map.set(k.id, k);
     };
@@ -114,12 +216,39 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
     allKeyDefsRef.current = currentKeyDefs;
   }, [currentKeyDefs]);
 
-  // Reset layer to letters when switching into Full layout (Full has dedicated numbers/symbols)
+  // Reset non-emoji sublayers when switching into Full layout
   useEffect(() => {
-    if (layoutMode === 'full') {
+    if (layoutMode === 'full' && (layer === 'numbers' || layer === 'symbols')) {
       setLayer('letters');
     }
-  }, [layoutMode]);
+  }, [layoutMode, layer]);
+
+  const [deckContentSize, setDeckContentSize] = useState<{ width: number; height: number }>({
+    width: Math.max(0, dimensions.width - 24),
+    height: Math.max(0, dimensions.height - 24),
+  });
+
+  useEffect(() => {
+    const el = deckRef.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = window.getComputedStyle(el);
+      const px = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const py = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      setDeckContentSize({
+        width: Math.max(0, el.clientWidth - px),
+        height: Math.max(0, el.clientHeight - py),
+      });
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [isSettingsOpen, layoutMode, dimensions.width, dimensions.height]);
 
   const registerKeyRef = useCallback(
     (keyId: string, swipeChar: string | undefined, el: HTMLButtonElement | null) => {
@@ -190,6 +319,73 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
       }
     }
     return null;
+  };
+
+  // Resize Handle Handlers
+  const handleResizePointerDown = (
+    edge: ResizeEdge,
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const stageWidth = stageWrapperRef.current?.clientWidth ?? 1120;
+    const bounds = DIMENSION_BOUNDS[layoutMode];
+    const maxAvailWidth = Math.max(bounds.minWidth, Math.min(bounds.maxWidth, stageWidth - 28));
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+    resizeSessionRef.current = {
+      edge,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startW: Math.min(dimensions.width, maxAvailWidth),
+      startH: dimensions.height,
+      maxAvailWidth,
+    };
+    setActiveResizeEdge(edge);
+  };
+
+  const handleResizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const sess = resizeSessionRef.current;
+    if (!sess || sess.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - sess.startX;
+    const dy = e.clientY - sess.startY;
+    const bounds = DIMENSION_BOUNDS[layoutMode];
+
+    let nextW = sess.startW;
+    let nextH = sess.startH;
+
+    if (sess.edge === 'right') {
+      nextW = sess.startW + dx * 2;
+    } else if (sess.edge === 'left') {
+      nextW = sess.startW - dx * 2;
+    } else if (sess.edge === 'bottom') {
+      nextH = sess.startH + dy;
+    } else if (sess.edge === 'top') {
+      nextH = sess.startH - dy;
+    }
+
+    const clampedW = Math.round(
+      Math.max(bounds.minWidth, Math.min(sess.maxAvailWidth, nextW))
+    );
+    const clampedH = Math.round(
+      Math.max(bounds.minHeight, Math.min(bounds.maxHeight, nextH))
+    );
+
+    onResizeChange({ width: clampedW, height: clampedH });
+  };
+
+  const handleResizePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const sess = resizeSessionRef.current;
+    if (!sess || sess.pointerId !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    resizeSessionRef.current = null;
+    setActiveResizeEdge(null);
   };
 
   // Determine current partial word before cursor for live tap-suggestions
@@ -282,6 +478,34 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
           playKeyTapSound(soundEnabled, true);
           setLayer('letters');
           break;
+        case 'emoji':
+          playKeyTapSound(soundEnabled, true);
+          if (layer === 'emoji') {
+            setLayer(previousLayer);
+          } else {
+            setPreviousLayer(layer);
+            setLayer('emoji');
+          }
+          onSystemKey?.('toggle-emoji');
+          break;
+        case 'voice':
+          playKeyTapSound(soundEnabled, true);
+          setIsVoiceActive((prev) => {
+            const next = !prev;
+            onSystemKey?.(next ? 'voice-input-trigger (listening)' : 'voice-input-trigger (idle)');
+            return next;
+          });
+          break;
+        case 'settings':
+          playKeyTapSound(soundEnabled, true);
+          onSystemKey?.('open-osk-settings');
+          onOpenSettings();
+          break;
+        case 'hide':
+          playKeyTapSound(soundEnabled, true);
+          onSystemKey?.('hide-osk');
+          onHideKeyboard();
+          break;
         case 'arrow-left':
           playKeyTapSound(soundEnabled, true);
           onMoveCursor(-1);
@@ -290,12 +514,28 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
           playKeyTapSound(soundEnabled, true);
           onMoveCursor(1);
           break;
+        case 'super':
         case 'modifier-noop':
           playKeyTapSound(soundEnabled, true);
+          if (keyDef.xkbSym) {
+            onSystemKey?.(keyDef.xkbSym);
+          }
           break;
       }
     },
-    [isShift, isCapsLock, soundEnabled, onInsertText, onBackspace, onMoveCursor]
+    [
+      isShift,
+      isCapsLock,
+      soundEnabled,
+      onInsertText,
+      onBackspace,
+      onMoveCursor,
+      onSystemKey,
+      onOpenSettings,
+      onHideKeyboard,
+      layer,
+      previousLayer,
+    ]
   );
 
   const commitSwipedWord = useCallback(
@@ -372,6 +612,7 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (layer === 'emoji') return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const deckEl = deckRef.current;
     if (!deckEl) return;
@@ -513,7 +754,6 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
       if (candidates.length > 0) {
         commitSwipedWord(candidates[0], candidates);
       } else {
-        // Fallback: if path stayed tight, tap the starting letter
         commitKeyTap(startKey);
       }
     } else {
@@ -522,31 +762,15 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
     }
   };
 
-  const isCeramic = finish === 'ceramic';
+  const isAdwaitaLight = finish === 'ceramic';
 
-  const shellClasses = isCeramic
-    ? 'bg-[#E5E8EF] border-[#CFD4DF] shadow-[0_14px_38px_-12px_rgba(17,19,24,0.16)]'
-    : 'bg-[#1B1D24] border-[#2C303B] shadow-[0_18px_42px_-12px_rgba(0,0,0,0.55)]';
+  const shellClasses = isAdwaitaLight
+    ? 'bg-[#EBEBEB] border-[#D2D2D2] shadow-[0_14px_38px_-12px_rgba(36,31,49,0.16)]'
+    : 'bg-[#1E1E1E] border-[#333333] shadow-[0_18px_42px_-12px_rgba(0,0,0,0.62)]';
 
-  const barClasses = isCeramic
-    ? 'bg-[#EEF0F5] border-[#D6DBE5] text-slate-800'
-    : 'bg-[#22252E] border-[#2E323E] text-slate-100';
-
-  const deckWidthClass =
-    layoutMode === 'compact'
-      ? 'w-full max-w-[408px]'
-      : layoutMode === 'full'
-      ? 'w-full max-w-[920px]'
-      : 'w-full max-w-[860px]';
-
-  const compactPositionClass =
-    layoutMode === 'compact'
-      ? compactAlign === 'left'
-        ? 'mr-auto'
-        : compactAlign === 'right'
-        ? 'ml-auto'
-        : 'mx-auto'
-      : 'mx-auto';
+  const barClasses = isAdwaitaLight
+    ? 'bg-[#F6F5F4] border-[#D8D4D0] text-[#241F31]'
+    : 'bg-[#242424] border-[#333333] text-white';
 
   const splitGapClass =
     splitGap === 'narrow'
@@ -555,18 +779,91 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
       ? 'w-14 sm:w-36'
       : 'w-10 sm:w-24';
 
-  const renderKeyRow = (keys: KeyDef[], rowIdx: number, indentSide?: 'none' | 'both' | 'left' | 'right') => {
-    const indentPad =
-      indentSide === 'both'
-        ? 'px-[5%]'
-        : indentSide === 'left'
-        ? 'pl-[4%]'
-        : indentSide === 'right'
-        ? 'pr-[4%]'
-        : '';
+  const symmetricalUnitSize = useMemo(() => {
+    if (!symmetricalKeys || layer === 'emoji') return null;
+    if (deckContentSize.width <= 0 || deckContentSize.height <= 0) return null;
+
+    const getMaxUnitForRows = (rows: KeyDef[][], availW: number, gapX: number) => {
+      let minUnit = Infinity;
+      for (const r of rows) {
+        const weightSum = r.reduce((acc, k) => acc + (k.width ?? 1), 0);
+        const totalGap = Math.max(0, r.length - 1) * gapX;
+        const unit = (availW - totalGap) / weightSum;
+        if (unit < minUnit) minUnit = unit;
+      }
+      return minUnit;
+    };
+
+    let maxUnitW = Infinity;
+    let numRows = 4;
+
+    if (layoutMode === 'compact') {
+      const rows = COMPACT_ROWS[layer];
+      maxUnitW = getMaxUnitForRows(rows, deckContentSize.width, keySpacing.x);
+      numRows = rows.length;
+    } else if (layoutMode === 'full') {
+      maxUnitW = getMaxUnitForRows(FULL_ROWS, deckContentSize.width, keySpacing.x);
+      numRows = FULL_ROWS.length;
+    } else {
+      const isSm = typeof window !== 'undefined' && window.innerWidth >= 640;
+      const splitGapPx =
+        splitGap === 'narrow'
+          ? isSm
+            ? 48
+            : 24
+          : splitGap === 'wide'
+          ? isSm
+            ? 144
+            : 56
+          : isSm
+          ? 96
+          : 40;
+      const availWingW = Math.max(0, (deckContentSize.width - splitGapPx) / 2);
+      const wingRows = SPLIT_ROWS[layer].flatMap((sr) => [sr.left, sr.right]);
+      maxUnitW = getMaxUnitForRows(wingRows, availWingW, keySpacing.x);
+      numRows = SPLIT_ROWS[layer].length;
+    }
+
+    const maxUnitH =
+      (deckContentSize.height - Math.max(0, numRows - 1) * keySpacing.y) / numRows;
+
+    return Math.max(18, Math.floor(Math.min(maxUnitW, maxUnitH)));
+  }, [symmetricalKeys, layer, layoutMode, deckContentSize, keySpacing.x, keySpacing.y, splitGap]);
+
+  const resolvedKeyRadius =
+    keyRadius >= KEY_RADIUS_BOUNDS.max ? '9999px' : `${keyRadius}px`;
+
+  const renderKeyRow = (
+    keys: KeyDef[],
+    rowIdx: number,
+    indentSide?: 'none' | 'both' | 'left' | 'right',
+    symAlign: 'center' | 'end' | 'start' = 'center'
+  ) => {
+    const isSymmetrical = symmetricalUnitSize !== null;
+    const indentPad = isSymmetrical
+      ? ''
+      : indentSide === 'both'
+      ? 'px-[5%]'
+      : indentSide === 'left'
+      ? 'pl-[4%]'
+      : indentSide === 'right'
+      ? 'pr-[4%]'
+      : '';
+
+    const rowAlignClass = isSymmetrical
+      ? symAlign === 'end'
+        ? 'justify-end items-center'
+        : symAlign === 'start'
+        ? 'justify-start items-center'
+        : 'justify-center items-center'
+      : 'flex-1 items-stretch';
 
     return (
-      <div key={rowIdx} className={`flex w-full items-center gap-1.5 sm:gap-2 ${indentPad}`}>
+      <div
+        key={rowIdx}
+        style={{ columnGap: `${keySpacing.x}px` }}
+        className={`flex w-full ${rowAlignClass} ${indentPad}`}
+      >
         {keys.map((keyDef) => (
           <KeyCap
             key={keyDef.id}
@@ -577,7 +874,17 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
             isCapsLock={isCapsLock}
             isActive={pressedKeyId === keyDef.id}
             isSwipeHovered={hoveredSwipeKeyId === keyDef.id}
+            isVoiceActive={keyDef.type === 'voice' && isVoiceActive}
+            isEmojiActive={keyDef.type === 'emoji' && layer === 'emoji'}
             showPopup={popupKeyId === keyDef.id}
+            fixedSize={
+              isSymmetrical
+                ? {
+                    width: Math.round((keyDef.width ?? 1) * symmetricalUnitSize),
+                    height: symmetricalUnitSize,
+                  }
+                : null
+            }
             registerKeyRef={registerKeyRef}
           />
         ))}
@@ -585,122 +892,604 @@ export const KeyboardMockup: React.FC<KeyboardMockupProps> = ({
     );
   };
 
+  const gripBarClass = (active: boolean) =>
+    active
+      ? 'bg-[#3584E4]'
+      : isAdwaitaLight
+      ? 'bg-slate-400/70 group-hover:bg-[#3584E4]'
+      : 'bg-slate-500/70 group-hover:bg-[#62A0EA]';
+
+  const activeEmojiCategory =
+    EMOJI_CATEGORIES.find((c) => c.id === emojiCatId) ?? EMOJI_CATEGORIES[0];
+
   return (
-    <div className={`${deckWidthClass} ${compactPositionClass} transition-[max-width] duration-200`}>
+    <div ref={stageWrapperRef} className="relative w-full px-3 py-2">
       <div
-        className={`overflow-hidden rounded-2xl border transition-colors duration-200 ${shellClasses}`}
+        style={{ width: `${dimensions.width}px`, maxWidth: '100%' }}
+        className={`relative mx-auto ${
+          activeResizeEdge ? '' : 'transition-[width] duration-150'
+        }`}
       >
-        {/* Top Prediction & Live Swipe Strip */}
-        <div
-          className={`flex h-11 items-center justify-between border-b px-2 sm:px-3 ${barClasses}`}
-        >
+        {/* Live Dimension Readout while resizing */}
+        {!isSettingsOpen && isResizeMode && activeResizeEdge && (
           <div
-            className={`grid flex-1 grid-cols-3 divide-x ${
-              isCeramic ? 'divide-slate-300/70' : 'divide-slate-700/70'
-            }`}
+            aria-live="polite"
+            className="pointer-events-none absolute -top-9 left-1/2 z-40 -translate-x-1/2 rounded-md bg-[#241F31] px-2.5 py-1 font-mono text-[11px] font-medium text-white shadow-md tabular-nums whitespace-nowrap"
           >
-            {displayedCandidates.map((cand, idx) => (
-              <button
-                key={`${cand}-${idx}`}
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => handleCandidateClick(cand)}
-                className={`flex h-9 items-center justify-center truncate px-2 text-[13px] font-medium transition-colors ${
-                  idx === 0 && lastSwipeRange
-                    ? isCeramic
-                      ? 'font-semibold text-blue-600 hover:bg-white/60'
-                      : 'font-semibold text-blue-400 hover:bg-white/5'
-                    : isCeramic
-                    ? 'text-slate-700 hover:bg-white/60'
-                    : 'text-slate-200 hover:bg-white/5'
-                }`}
-              >
-                <span className="truncate">{cand}</span>
-              </button>
-            ))}
+            {dimensions.width} × {dimensions.height} px
           </div>
+        )}
 
-          {liveSwipeChars.length > 0 && (
+        {/* Resize Handles (only shown when Resize mode is active and Settings is closed) */}
+        {!isSettingsOpen && isResizeMode && (
+          <>
+            {/* Top Vertical Resize Handle */}
             <div
-              className={`ml-2 hidden shrink-0 items-center font-mono text-[11px] sm:flex ${
-                isCeramic ? 'text-blue-600' : 'text-blue-400'
-              }`}
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Resize keyboard height from top edge"
+              onPointerDown={(e) => handleResizePointerDown('top', e)}
+              onPointerMove={handleResizePointerMove}
+              onPointerUp={handleResizePointerUp}
+              onPointerCancel={handleResizePointerUp}
+              className="group absolute -top-3 left-1/2 z-30 flex h-5 w-24 -translate-x-1/2 cursor-ns-resize touch-none items-center justify-center"
             >
-              {liveSwipeChars.slice(-8).join('')}
+              <span
+                className={`h-1 w-12 rounded-full transition-colors ${gripBarClass(
+                  activeResizeEdge === 'top'
+                )}`}
+              />
             </div>
-          )}
-        </div>
 
-        {/* Interactive Keyboard Deck Surface + SVG Swipe Overlay */}
+            {/* Bottom Vertical Resize Handle */}
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Resize keyboard height from bottom edge"
+              onPointerDown={(e) => handleResizePointerDown('bottom', e)}
+              onPointerMove={handleResizePointerMove}
+              onPointerUp={handleResizePointerUp}
+              onPointerCancel={handleResizePointerUp}
+              className="group absolute -bottom-3 left-1/2 z-30 flex h-5 w-24 -translate-x-1/2 cursor-ns-resize touch-none items-center justify-center"
+            >
+              <span
+                className={`h-1 w-12 rounded-full transition-colors ${gripBarClass(
+                  activeResizeEdge === 'bottom'
+                )}`}
+              />
+            </div>
+
+            {/* Left Horizontal Resize Handle */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize keyboard width from left edge"
+              onPointerDown={(e) => handleResizePointerDown('left', e)}
+              onPointerMove={handleResizePointerMove}
+              onPointerUp={handleResizePointerUp}
+              onPointerCancel={handleResizePointerUp}
+              className="group absolute top-1/2 -left-3 z-30 flex h-24 w-5 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center"
+            >
+              <span
+                className={`h-12 w-1 rounded-full transition-colors ${gripBarClass(
+                  activeResizeEdge === 'left'
+                )}`}
+              />
+            </div>
+
+            {/* Right Horizontal Resize Handle */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize keyboard width from right edge"
+              onPointerDown={(e) => handleResizePointerDown('right', e)}
+              onPointerMove={handleResizePointerMove}
+              onPointerUp={handleResizePointerUp}
+              onPointerCancel={handleResizePointerUp}
+              className="group absolute top-1/2 -right-3 z-30 flex h-24 w-5 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center"
+            >
+              <span
+                className={`h-12 w-1 rounded-full transition-colors ${gripBarClass(
+                  activeResizeEdge === 'right'
+                )}`}
+              />
+            </div>
+          </>
+        )}
+
         <div
-          ref={deckRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={(e) => finishGesture(e, false)}
-          onPointerCancel={(e) => finishGesture(e, true)}
-          className="keyboard-surface relative p-2 sm:p-3"
+          className={`overflow-hidden rounded-2xl border transition-colors duration-200 ${shellClasses} ${
+            !isSettingsOpen && activeResizeEdge
+              ? 'ring-2 ring-[#3584E4]/65'
+              : !isSettingsOpen && isResizeMode
+              ? 'ring-2 ring-[#3584E4]/35'
+              : ''
+          }`}
         >
-          <SwipeTrailOverlay
-            points={swipePoints}
-            fadingPoints={fadingPoints}
-            isFading={isFadingTrail}
-            finish={finish}
-          />
-
-          {layoutMode === 'compact' && (
-            <div className="flex flex-col gap-1.5 sm:gap-2">
-              {COMPACT_ROWS[layer].map((row, idx) =>
-                renderKeyRow(
-                  row,
-                  idx,
-                  layer === 'letters' && idx === 1 ? 'both' : 'none'
-                )
-              )}
-            </div>
-          )}
-
-          {layoutMode === 'full' && (
-            <div className="flex flex-col gap-1.5 sm:gap-2">
-              {FULL_ROWS.map((row, idx) => renderKeyRow(row, idx, 'none'))}
-            </div>
-          )}
-
-          {layoutMode === 'split' && (
-            <div className="flex flex-col gap-1.5 sm:gap-2">
-              {SPLIT_ROWS[layer].map((splitRow, idx) => (
-                <div key={idx} className="flex w-full items-center">
-                  <div className="flex-1">
-                    {renderKeyRow(
-                      splitRow.left,
-                      idx * 2,
-                      layer === 'letters' && idx === 1 ? 'left' : 'none'
-                    )}
+          {isSettingsOpen ? (
+            <KeyboardSettingsView
+              finish={finish}
+              layoutMode={layoutMode}
+              splitGap={splitGap}
+              showTextPreviewBar={showTextPreviewBar}
+              showSuggestionBar={showSuggestionBar}
+              swipeEnabled={swipeEnabled}
+              soundEnabled={soundEnabled}
+              isResizeMode={isResizeMode}
+              isRoundnessMode={isRoundnessMode}
+              isSpacingMode={isSpacingMode}
+              keyRadius={keyRadius}
+              symmetricalKeys={symmetricalKeys}
+              keySpacing={keySpacing}
+              dimensions={dimensions}
+              isCustomSized={isCustomSized}
+              bodyHeight={Math.max(dimensions.height, 276)}
+              onChangeLayoutMode={onChangeLayoutMode}
+              onChangeSplitGap={onChangeSplitGap}
+              onChangeFinish={onChangeFinish}
+              onToggleTextPreviewBar={onToggleTextPreviewBar}
+              onToggleSuggestionBar={onToggleSuggestionBar}
+              onToggleSwipe={onToggleSwipe}
+              onToggleSound={onToggleSound}
+              onToggleRoundnessMode={onToggleRoundnessMode}
+              onStartRoundness={onStartRoundness}
+              onToggleSpacingMode={onToggleSpacingMode}
+              onStartSpacing={onStartSpacing}
+              onToggleResizeMode={onToggleResizeMode}
+              onStartResize={onStartResize}
+              onResetSize={onResetSize}
+              onDone={onCloseSettings}
+            />
+          ) : (
+            <>
+              {/* Top Bars: Resize Header OR Roundness Slider Header OR (Text Preview + Prediction Strip) */}
+              {isResizeMode ? (
+                <div
+                  className={`flex h-11 items-center justify-between border-b px-3 sm:px-4 ${barClasses}`}
+                >
+                  <div className="flex items-center gap-2 text-xs">
+                    <Scaling className="h-3.5 w-3.5 shrink-0 text-[#3584E4]" />
+                    <span className="font-semibold">Resize</span>
+                    <span aria-hidden="true" className="opacity-40">
+                      ·
+                    </span>
+                    <span className="font-mono tabular-nums opacity-75">
+                      {dimensions.width} × {dimensions.height} px
+                    </span>
                   </div>
-
-                  {/* Center ergonomic split bridge */}
-                  <div
-                    aria-hidden="true"
-                    className={`flex shrink-0 items-center justify-center transition-[width] duration-200 ${splitGapClass}`}
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={onExitResizeMode}
+                    className="rounded-lg bg-[#3584E4] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1C71D8] whitespace-nowrap shrink-0"
                   >
-                    {idx === 1 && (
-                      <div
-                        className={`h-8 w-px ${
-                          isCeramic ? 'bg-slate-300/80' : 'bg-slate-700/70'
-                        }`}
-                      />
-                    )}
+                    Done
+                  </button>
+                </div>
+              ) : isRoundnessMode ? (
+                <div
+                  className={`flex h-11 items-center justify-between gap-2 border-b px-3 sm:px-4 ${barClasses}`}
+                >
+                  <div className="flex items-center gap-1.5 text-xs shrink-0">
+                    <SquareRoundCorner className="h-3.5 w-3.5 shrink-0 text-[#3584E4]" />
+                    <span className="hidden font-semibold sm:inline">Roundness</span>
                   </div>
-
-                  <div className="flex-1">
-                    {renderKeyRow(
-                      splitRow.right,
-                      idx * 2 + 1,
-                      layer === 'letters' && idx === 1 ? 'right' : 'none'
-                    )}
+                  <input
+                    aria-label="Key corner roundness in pixels"
+                    type="range"
+                    min={KEY_RADIUS_BOUNDS.min}
+                    max={KEY_RADIUS_BOUNDS.max}
+                    step={1}
+                    value={keyRadius}
+                    onChange={(e) => onChangeKeyRadius(Number(e.target.value))}
+                    className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[#3584E4]"
+                  />
+                  <span className="w-10 shrink-0 text-right font-mono text-xs tabular-nums opacity-80">
+                    {keyRadius} px
+                  </span>
+                  <button
+                    type="button"
+                    aria-pressed={symmetricalKeys}
+                    title="Toggle 1:1 symmetrical key aspect ratio"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={onToggleSymmetricalKeys}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      symmetricalKeys
+                        ? isAdwaitaLight
+                          ? 'border-[#3584E4] bg-[#E5F0FC] text-[#1C71D8]'
+                          : 'border-[#62A0EA] bg-[#263C5A] text-[#99C1F1]'
+                        : isAdwaitaLight
+                        ? 'border-[#CDC7C2] bg-white text-[#3D3846] hover:bg-[#EBEBEB]'
+                        : 'border-[#444444] bg-[#363636] text-[#DEDDDA] hover:bg-[#424242]'
+                    }`}
+                  >
+                    <Square className="h-3 w-3 shrink-0" />
+                    <span>1:1</span>
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={onExitRoundnessMode}
+                    className="rounded-lg bg-[#3584E4] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1C71D8] whitespace-nowrap shrink-0"
+                  >
+                    Done
+                  </button>
+                </div>
+              ) : isSpacingMode ? (
+                <div className={`border-b px-3 py-2 sm:px-4 ${barClasses}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <Move className="h-3.5 w-3.5 shrink-0 text-[#3584E4]" />
+                      <span className="font-semibold">Key Spacing</span>
+                      <span aria-hidden="true" className="opacity-40">
+                        ·
+                      </span>
+                      <span className="font-mono tabular-nums opacity-75">
+                        {keySpacing.x} × {keySpacing.y} px
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={onExitSpacingMode}
+                      className="rounded-lg bg-[#3584E4] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#1C71D8] whitespace-nowrap shrink-0"
+                    >
+                      Done
+                    </button>
+                  </div>
+                  <div
+                    className={`mt-2 grid gap-x-4 gap-y-1.5 ${
+                      layoutMode === 'compact' ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="live-key-gap-x"
+                        className="flex w-18 shrink-0 items-center gap-1 text-[11px] font-medium opacity-80"
+                      >
+                        <ArrowLeftRight className="h-3 w-3 shrink-0 opacity-75" />
+                        <span>Horizontal</span>
+                      </label>
+                      <input
+                        id="live-key-gap-x"
+                        aria-label="Horizontal key spacing in pixels"
+                        type="range"
+                        min={KEY_SPACING_BOUNDS.min}
+                        max={KEY_SPACING_BOUNDS.max}
+                        step={1}
+                        value={keySpacing.x}
+                        onChange={(e) =>
+                          onChangeKeySpacing(Number(e.target.value), keySpacing.y)
+                        }
+                        className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[#3584E4]"
+                      />
+                      <span className="w-9 shrink-0 text-right font-mono text-[11px] tabular-nums opacity-80">
+                        {keySpacing.x} px
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="live-key-gap-y"
+                        className="flex w-18 shrink-0 items-center gap-1 text-[11px] font-medium opacity-80"
+                      >
+                        <ArrowUpDown className="h-3 w-3 shrink-0 opacity-75" />
+                        <span>Vertical</span>
+                      </label>
+                      <input
+                        id="live-key-gap-y"
+                        aria-label="Vertical key spacing in pixels"
+                        type="range"
+                        min={KEY_SPACING_BOUNDS.min}
+                        max={KEY_SPACING_BOUNDS.max}
+                        step={1}
+                        value={keySpacing.y}
+                        onChange={(e) =>
+                          onChangeKeySpacing(keySpacing.x, Number(e.target.value))
+                        }
+                        className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[#3584E4]"
+                      />
+                      <span className="w-9 shrink-0 text-right font-mono text-[11px] tabular-nums opacity-80">
+                        {keySpacing.y} px
+                      </span>
+                    </div>
                   </div>
                 </div>
-              ))}
-            </div>
+              ) : (
+                <>
+                  {showTextPreviewBar && (
+                    <TextPreviewBar
+                      text={text}
+                      selectionStart={selectionStart}
+                      selectionEnd={selectionEnd}
+                      finish={finish}
+                      onSetCursorPosition={onSetCursorPosition}
+                    />
+                  )}
+                  {showSuggestionBar && (
+                    <div
+                      className={`flex h-11 items-center justify-between border-b px-2 sm:px-3 ${barClasses}`}
+                    >
+                  {isVoiceActive ? (
+                    <div className="flex flex-1 items-center justify-between gap-3 px-2">
+                      <div className="flex items-center gap-2 text-xs font-medium">
+                        <Mic className="h-3.5 w-3.5 text-[#3584E4]" />
+                        <span>Voice input placeholder active — ready to bind local STT</span>
+                      </div>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setIsVoiceActive(false)}
+                        className="rounded-md bg-[#3584E4] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#1C71D8] whitespace-nowrap shrink-0"
+                      >
+                        Stop
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        className={`grid flex-1 grid-cols-3 divide-x ${
+                          isAdwaitaLight ? 'divide-[#CDC7C2]/70' : 'divide-[#383838]'
+                        }`}
+                      >
+                        {displayedCandidates.map((cand, idx) => (
+                          <button
+                            key={`${cand}-${idx}`}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handleCandidateClick(cand)}
+                            className={`flex h-9 items-center justify-center truncate px-2 text-[13px] font-medium transition-colors ${
+                              idx === 0 && lastSwipeRange
+                                ? isAdwaitaLight
+                                  ? 'font-semibold text-[#1C71D8] hover:bg-white/60'
+                                  : 'font-semibold text-[#62A0EA] hover:bg-white/5'
+                                : isAdwaitaLight
+                                ? 'text-[#3D3846] hover:bg-white/60'
+                                : 'text-[#DEDDDA] hover:bg-white/5'
+                            }`}
+                          >
+                            <span className="truncate">{cand}</span>
+                          </button>
+                        ))}
+                      </div>
+
+                      {liveSwipeChars.length > 0 && (
+                        <div
+                          className={`ml-2 hidden shrink-0 items-center font-mono text-[11px] sm:flex ${
+                            isAdwaitaLight ? 'text-[#1C71D8]' : 'text-[#62A0EA]'
+                          }`}
+                        >
+                          {liveSwipeChars.slice(-8).join('')}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+                  )}
+                </>
+              )}
+
+              {/* Interactive Keyboard Deck Surface + SVG Swipe Overlay */}
+              <div
+                ref={deckRef}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={(e) => finishGesture(e, false)}
+                onPointerCancel={(e) => finishGesture(e, true)}
+                style={
+                  {
+                    height: `${dimensions.height}px`,
+                    '--key-radius': resolvedKeyRadius,
+                  } as React.CSSProperties
+                }
+                className="keyboard-surface relative p-2 sm:p-3"
+              >
+                {layer === 'emoji' ? (
+                  <div className="flex h-full flex-col justify-between gap-2">
+                    {/* Emoji Grid */}
+                    <div className="grid flex-1 grid-cols-8 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-12">
+                      {activeEmojiCategory.emojis.map((em) => (
+                        <button
+                          key={em}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            playKeyTapSound(soundEnabled, false);
+                            onInsertText(em);
+                          }}
+                          className={`flex min-h-[36px] items-center justify-center rounded-lg text-xl transition-colors ${
+                            isAdwaitaLight
+                              ? 'hover:bg-white active:bg-[#DAD6D2]'
+                              : 'hover:bg-[#383838] active:bg-[#2B2B2B]'
+                          }`}
+                        >
+                          {em}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Emoji Bottom Controls */}
+                    <div className="flex h-10 shrink-0 items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          playKeyTapSound(soundEnabled, true);
+                          setLayer(previousLayer);
+                        }}
+                        className={`h-full rounded-[var(--key-radius,8px)] border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                          isAdwaitaLight
+                            ? 'border-[#C5C0BA] bg-[#DAD6D2] text-[#241F31] hover:bg-[#CFCAC5]'
+                            : 'border-[#1F1F1F] bg-[#2B2B2B] text-white hover:bg-[#353535]'
+                        }`}
+                      >
+                        ABC
+                      </button>
+
+                      <div className="flex flex-1 items-center justify-center gap-1 overflow-x-auto">
+                        {EMOJI_CATEGORIES.map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => setEmojiCatId(cat.id)}
+                            className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                              emojiCatId === cat.id
+                                ? 'bg-[#3584E4] text-white'
+                                : isAdwaitaLight
+                                ? 'text-[#3D3846] hover:bg-white/70'
+                                : 'text-[#DEDDDA] hover:bg-[#383838]'
+                            }`}
+                          >
+                            {cat.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex h-full items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-label="Backspace"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            playKeyTapSound(soundEnabled, true);
+                            onBackspace();
+                          }}
+                          className={`flex h-full w-11 items-center justify-center rounded-[var(--key-radius,8px)] border transition-colors ${
+                            isAdwaitaLight
+                              ? 'border-[#C5C0BA] bg-[#DAD6D2] text-[#241F31] hover:bg-[#CFCAC5]'
+                              : 'border-[#1F1F1F] bg-[#2B2B2B] text-white hover:bg-[#353535]'
+                          }`}
+                        >
+                          <Delete className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Keyboard settings"
+                          title="Open keyboard settings"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            playKeyTapSound(soundEnabled, true);
+                            onSystemKey?.('open-osk-settings');
+                            onOpenSettings();
+                          }}
+                          className={`flex h-full w-11 items-center justify-center rounded-[var(--key-radius,8px)] border transition-colors ${
+                            isAdwaitaLight
+                              ? 'border-[#C5C0BA] bg-[#DAD6D2] text-[#241F31] hover:bg-[#CFCAC5]'
+                              : 'border-[#1F1F1F] bg-[#2B2B2B] text-white hover:bg-[#353535]'
+                          }`}
+                        >
+                          <Wrench className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Hide keyboard"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            playKeyTapSound(soundEnabled, true);
+                            onHideKeyboard();
+                          }}
+                          className={`flex h-full w-11 items-center justify-center rounded-[var(--key-radius,8px)] border transition-colors ${
+                            isAdwaitaLight
+                              ? 'border-[#C5C0BA] bg-[#DAD6D2] text-[#241F31] hover:bg-[#CFCAC5]'
+                              : 'border-[#1F1F1F] bg-[#2B2B2B] text-white hover:bg-[#353535]'
+                          }`}
+                        >
+                          <ChevronDown className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <SwipeTrailOverlay
+                      points={swipePoints}
+                      fadingPoints={fadingPoints}
+                      isFading={isFadingTrail}
+                      finish={finish}
+                    />
+
+                    {layoutMode === 'compact' && (
+                      <div
+                        style={{ rowGap: `${keySpacing.y}px` }}
+                        className={`flex h-full flex-col ${
+                          symmetricalUnitSize !== null ? 'justify-center' : ''
+                        }`}
+                      >
+                        {COMPACT_ROWS[layer].map((row, idx) =>
+                          renderKeyRow(
+                            row,
+                            idx,
+                            layer === 'letters' && idx === 1 ? 'both' : 'none',
+                            'center'
+                          )
+                        )}
+                      </div>
+                    )}
+
+                    {layoutMode === 'full' && (
+                      <div
+                        style={{ rowGap: `${keySpacing.y}px` }}
+                        className={`flex h-full flex-col ${
+                          symmetricalUnitSize !== null ? 'justify-center' : ''
+                        }`}
+                      >
+                        {FULL_ROWS.map((row, idx) => renderKeyRow(row, idx, 'none', 'center'))}
+                      </div>
+                    )}
+
+                    {layoutMode === 'split' && (
+                      <div
+                        style={{ rowGap: `${keySpacing.y}px` }}
+                        className={`flex h-full flex-col ${
+                          symmetricalUnitSize !== null ? 'justify-center' : ''
+                        }`}
+                      >
+                        {SPLIT_ROWS[layer].map((splitRow, idx) => (
+                          <div
+                            key={idx}
+                            className={`flex w-full ${
+                              symmetricalUnitSize !== null ? 'items-center' : 'flex-1 items-stretch'
+                            }`}
+                          >
+                            <div className="flex flex-1">
+                              {renderKeyRow(
+                                splitRow.left,
+                                idx * 2,
+                                layer === 'letters' && idx === 1 ? 'left' : 'none',
+                                'end'
+                              )}
+                            </div>
+
+                            {/* Center ergonomic split bridge */}
+                            <div
+                              aria-hidden="true"
+                              className={`flex shrink-0 items-center justify-center transition-[width] duration-200 ${splitGapClass}`}
+                            >
+                              {idx === 1 && (
+                                <div
+                                  className={`h-8 w-px ${
+                                    isAdwaitaLight ? 'bg-[#CDC7C2]' : 'bg-[#383838]'
+                                  }`}
+                                />
+                              )}
+                            </div>
+
+                            <div className="flex flex-1">
+                              {renderKeyRow(
+                                splitRow.right,
+                                idx * 2 + 1,
+                                layer === 'letters' && idx === 1 ? 'right' : 'none',
+                                'start'
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </>
           )}
         </div>
       </div>

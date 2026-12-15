@@ -1,8 +1,88 @@
 export type LayoutMode = 'compact' | 'full' | 'split';
-export type KeyboardLayer = 'letters' | 'numbers' | 'symbols';
+export type KeyboardLayer = 'letters' | 'numbers' | 'symbols' | 'emoji';
 export type KeyboardFinish = 'ceramic' | 'obsidian';
-export type CompactAlign = 'left' | 'center' | 'right';
 export type SplitGapSize = 'narrow' | 'standard' | 'wide';
+export interface KeySpacingConfig {
+  x: number;
+  y: number;
+}
+
+export const KEY_SPACING_BOUNDS = {
+  min: 2,
+  max: 16,
+  defaultX: 7,
+  defaultY: 7,
+} as const;
+
+export const KEY_RADIUS_BOUNDS = {
+  min: 0,
+  max: 24,
+  default: 8,
+} as const;
+
+export const DEFAULT_KEY_SPACING: Record<LayoutMode, KeySpacingConfig> = {
+  compact: { x: KEY_SPACING_BOUNDS.defaultX, y: KEY_SPACING_BOUNDS.defaultY },
+  full: { x: KEY_SPACING_BOUNDS.defaultX, y: KEY_SPACING_BOUNDS.defaultY },
+  split: { x: KEY_SPACING_BOUNDS.defaultX, y: KEY_SPACING_BOUNDS.defaultY },
+};
+
+export interface KeyboardDimensions {
+  width: number;
+  height: number;
+}
+
+export interface DimensionBounds {
+  minWidth: number;
+  maxWidth: number;
+  minHeight: number;
+  maxHeight: number;
+}
+
+export const DEFAULT_DIMENSIONS: Record<LayoutMode, KeyboardDimensions> = {
+  compact: { width: 420, height: 224 },
+  full: { width: 900, height: 272 },
+  split: { width: 820, height: 224 },
+};
+
+export const DIMENSION_BOUNDS: Record<LayoutMode, DimensionBounds> = {
+  compact: { minWidth: 320, maxWidth: 620, minHeight: 168, maxHeight: 380 },
+  full: { minWidth: 620, maxWidth: 1120, minHeight: 210, maxHeight: 440 },
+  split: { minWidth: 540, maxWidth: 1080, minHeight: 168, maxHeight: 380 },
+};
+
+/**
+ * GNOME Adwaita design tokens for replacing GNOME Shell's built-in OSK (ui/keyboard.js).
+ */
+export const ADWAITA_TOKENS = {
+  light: {
+    shellBg: '#ebebeb',
+    shellBorder: '#d2d2d2',
+    barBg: '#f6f5f4',
+    keyBg: '#ffffff',
+    keyHover: '#f6f5f4',
+    keyBorder: '#cdc7c2',
+    actionKeyBg: '#dad6d2',
+    actionKeyHover: '#cfcac5',
+    accentBg: '#3584e4',
+    accentHover: '#1c71d8',
+    textPrimary: '#241f31',
+    textMuted: '#77767b',
+  },
+  dark: {
+    shellBg: '#1e1e1e',
+    shellBorder: '#333333',
+    barBg: '#242424',
+    keyBg: '#383838',
+    keyHover: '#424242',
+    keyBorder: '#242424',
+    actionKeyBg: '#2b2b2b',
+    actionKeyHover: '#343434',
+    accentBg: '#3584e4',
+    accentHover: '#62a0ea',
+    textPrimary: '#ffffff',
+    textMuted: '#9a9996',
+  },
+} as const;
 
 export type KeyActionType =
   | 'char'
@@ -12,6 +92,11 @@ export type KeyActionType =
   | 'enter'
   | 'space'
   | 'tab'
+  | 'super'
+  | 'emoji'
+  | 'voice'
+  | 'settings'
+  | 'hide'
   | 'layer-numbers'
   | 'layer-symbols'
   | 'layer-letters'
@@ -31,14 +116,100 @@ export interface KeyDef {
   width?: number;
   /** Whether this key participates as a swipeable letter node */
   swipeChar?: string;
-  /** Subtle horizontal offset spacer before key (in flex units) */
-  spacerBefore?: number;
+  /** Linux / Wayland / XKB keysym name for GNOME Shell Clutter virtual device */
+  xkbSym?: string;
+  /** Semantic GNOME Shell OSK action hook */
+  gnomeAction?: string;
 }
 
 export interface SplitRow {
   left: KeyDef[];
   right: KeyDef[];
 }
+
+export interface EmojiCategory {
+  id: string;
+  label: string;
+  emojis: string[];
+}
+
+export const EMOJI_CATEGORIES: EmojiCategory[] = [
+  {
+    id: 'smileys',
+    label: 'Smileys',
+    emojis: [
+      '😀', '😄', '😁', '😅', '😂', '🙂', '😉', '😊',
+      '😍', '🤩', '🤔', '🤨', '😐', '🙄', '😬', '😮',
+      '😴', '🥳', '😎', '🤓', '🧐', '😕', '😢', '😭',
+    ],
+  },
+  {
+    id: 'gestures',
+    label: 'Hands',
+    emojis: [
+      '👍', '👎', '👏', '🙌', '🤝', '🙏', '👋', '✌️',
+      '🤞', '🤟', '👌', '🤌', '👉', '👈', '👆', '👇',
+      '💪', '✍️', '🫶', '🫡', '🎉', '🔥', '✨', '💯',
+    ],
+  },
+  {
+    id: 'objects',
+    label: 'Tech',
+    emojis: [
+      '⌨️', '🖥️', '💻', '🖱️', '📱', '🎙️', '🔊', '🔇',
+      '⚙️', '🔧', '🛠️', '📦', '📁', '📝', '📌', '🔒',
+      '🔑', '🔍', '🚀', '⚡', '💡', '🐧', '🧪', '✅',
+    ],
+  },
+  {
+    id: 'symbols',
+    label: 'Symbols',
+    emojis: [
+      '❤️', '💙', '💚', '⭐', '🌟', '⚠️', '❌', '⭕',
+      '➕', '➖', '➗', '✖️', '➡️', '⬅️', '⬆️', '⬇️',
+      '↩️', '🔄', '💬', '💭', '🔔', '📍', '🏁', '🕒',
+    ],
+  },
+];
+
+const CHAR_XKB_MAP: Record<string, string> = {
+  '`': 'grave',
+  '-': 'minus',
+  '=': 'equal',
+  '[': 'bracketleft',
+  ']': 'bracketright',
+  '\\': 'backslash',
+  ';': 'semicolon',
+  "'": 'apostrophe',
+  ',': 'comma',
+  '.': 'period',
+  '/': 'slash',
+  ':': 'colon',
+  '(': 'parenleft',
+  ')': 'parenright',
+  '$': 'dollar',
+  '&': 'ampersand',
+  '@': 'at',
+  '"': 'quotedbl',
+  '?': 'question',
+  '!': 'exclam',
+  '{': 'braceleft',
+  '}': 'braceright',
+  '#': 'numbersign',
+  '%': 'percent',
+  '^': 'asciicircum',
+  '*': 'asterisk',
+  '+': 'plus',
+  '_': 'underscore',
+  '|': 'bar',
+  '~': 'asciitilde',
+  '<': 'less',
+  '>': 'greater',
+  '€': 'EuroSign',
+  '£': 'sterling',
+  '¥': 'yen',
+  '•': 'bullet',
+};
 
 const k = (
   char: string,
@@ -54,6 +225,7 @@ const k = (
   type: 'char',
   width,
   swipeChar: char,
+  xkbSym: char,
 });
 
 const sym = (
@@ -71,12 +243,25 @@ const sym = (
   shiftValue: shiftValue ?? value,
   type: 'char',
   width,
+  xkbSym: CHAR_XKB_MAP[value] ?? value,
 });
 
+const COMPACT_BOTTOM_ROW = (prefix: string, layerBtn: KeyDef): KeyDef[] => [
+  layerBtn,
+  { id: `${prefix}-emoji`, label: 'Emoji', type: 'emoji', width: 0.95, gnomeAction: 'toggle-emoji' },
+  { id: `${prefix}-voice`, label: 'Voice', type: 'voice', width: 0.95, gnomeAction: 'voice-input-trigger' },
+  sym(`${prefix}-comma`, ',', ',', 0.8),
+  { id: `${prefix}-space`, label: 'space', type: 'space', width: 2.45, xkbSym: 'space' },
+  sym(`${prefix}-period`, '.', '.', 0.8),
+  { id: `${prefix}-enter`, label: 'Return', type: 'enter', width: 1.25, xkbSym: 'Return' },
+  { id: `${prefix}-settings`, label: 'Settings', type: 'settings', width: 0.95, gnomeAction: 'open-osk-settings' },
+  { id: `${prefix}-hide`, label: 'Hide', type: 'hide', width: 0.95, gnomeAction: 'hide-osk' },
+];
+
 // ---------------------------------------------------------------------------
-// 1. COMPACT LAYOUT (Mobile / One-Handed Ergonomic Deck)
+// 1. COMPACT LAYOUT (Mobile / Floating GNOME Shell OSK)
 // ---------------------------------------------------------------------------
-export const COMPACT_ROWS: Record<KeyboardLayer, KeyDef[][]> = {
+export const COMPACT_ROWS: Record<'letters' | 'numbers' | 'symbols', KeyDef[][]> = {
   letters: [
     [
       k('q', '1'),
@@ -102,7 +287,7 @@ export const COMPACT_ROWS: Record<KeyboardLayer, KeyDef[][]> = {
       k('l'),
     ],
     [
-      { id: 'c-shift', label: 'Shift', type: 'shift', width: 1.4 },
+      { id: 'c-shift', label: 'Shift', type: 'shift', width: 1.4, xkbSym: 'Shift_L' },
       k('z'),
       k('x'),
       k('c'),
@@ -110,15 +295,9 @@ export const COMPACT_ROWS: Record<KeyboardLayer, KeyDef[][]> = {
       k('b'),
       k('n'),
       k('m'),
-      { id: 'c-bksp', label: 'Backspace', type: 'backspace', width: 1.4 },
+      { id: 'c-bksp', label: 'Backspace', type: 'backspace', width: 1.4, xkbSym: 'BackSpace' },
     ],
-    [
-      { id: 'c-num', label: '?123', type: 'layer-numbers', width: 1.5 },
-      sym('c-comma', ',', ',', 1),
-      { id: 'c-space', label: 'space', type: 'space', width: 4.5 },
-      sym('c-period', '.', '.', 1),
-      { id: 'c-enter', label: 'Return', type: 'enter', width: 1.6 },
-    ],
+    COMPACT_BOTTOM_ROW('c', { id: 'c-num', label: '?123', type: 'layer-numbers', width: 1.25 }),
   ],
   numbers: [
     [
@@ -152,15 +331,9 @@ export const COMPACT_ROWS: Record<KeyboardLayer, KeyDef[][]> = {
       sym('qmark', '?', '?'),
       sym('bang', '!', '!'),
       sym('apos', "'", "'"),
-      { id: 'c-bksp-n', label: 'Backspace', type: 'backspace', width: 1.5 },
+      { id: 'c-bksp-n', label: 'Backspace', type: 'backspace', width: 1.5, xkbSym: 'BackSpace' },
     ],
-    [
-      { id: 'c-abc-n', label: 'ABC', type: 'layer-letters', width: 1.5 },
-      sym('c-comma-n2', ',', ',', 1),
-      { id: 'c-space-n', label: 'space', type: 'space', width: 4.5 },
-      sym('c-period-n2', '.', '.', 1),
-      { id: 'c-enter-n', label: 'Return', type: 'enter', width: 1.6 },
-    ],
+    COMPACT_BOTTOM_ROW('cn', { id: 'c-abc-n', label: 'ABC', type: 'layer-letters', width: 1.25 }),
   ],
   symbols: [
     [
@@ -194,20 +367,14 @@ export const COMPACT_ROWS: Record<KeyboardLayer, KeyDef[][]> = {
       sym('qmark-s', '?', '?'),
       sym('bang-s', '!', '!'),
       sym('apos-s', "'", "'"),
-      { id: 'c-bksp-s', label: 'Backspace', type: 'backspace', width: 1.5 },
+      { id: 'c-bksp-s', label: 'Backspace', type: 'backspace', width: 1.5, xkbSym: 'BackSpace' },
     ],
-    [
-      { id: 'c-abc-s', label: 'ABC', type: 'layer-letters', width: 1.5 },
-      sym('c-comma-s2', ',', ',', 1),
-      { id: 'c-space-s', label: 'space', type: 'space', width: 4.5 },
-      sym('c-period-s2', '.', '.', 1),
-      { id: 'c-enter-s', label: 'Return', type: 'enter', width: 1.6 },
-    ],
+    COMPACT_BOTTOM_ROW('cs', { id: 'c-abc-s', label: 'ABC', type: 'layer-letters', width: 1.25 }),
   ],
 };
 
 // ---------------------------------------------------------------------------
-// 2. FULL LAYOUT (Desktop / Tablet 5-Row Extended Keyboard)
+// 2. FULL LAYOUT (Desktop / Tablet 5-Row Extended Keyboard for Fedora GNOME)
 // ---------------------------------------------------------------------------
 export const FULL_ROWS: KeyDef[][] = [
   [
@@ -224,10 +391,10 @@ export const FULL_ROWS: KeyDef[][] = [
     sym('f-0', '0', '0', 1, ')', ')'),
     sym('f-minus', '-', '-', 1, '_', '_'),
     sym('f-eq', '=', '=', 1, '+', '+'),
-    { id: 'f-bksp', label: 'Backspace', type: 'backspace', width: 1.9 },
+    { id: 'f-bksp', label: 'Backspace', type: 'backspace', width: 1.9, xkbSym: 'BackSpace' },
   ],
   [
-    { id: 'f-tab', label: 'Tab', type: 'tab', width: 1.45 },
+    { id: 'f-tab', label: 'Tab', type: 'tab', width: 1.45, xkbSym: 'Tab' },
     k('q'),
     k('w'),
     k('e'),
@@ -243,7 +410,7 @@ export const FULL_ROWS: KeyDef[][] = [
     sym('f-bslash', '\\', '\\', 1.35, '|', '|'),
   ],
   [
-    { id: 'f-caps', label: 'Caps', type: 'caps', width: 1.75 },
+    { id: 'f-caps', label: 'Caps', type: 'caps', width: 1.75, xkbSym: 'Caps_Lock' },
     k('a'),
     k('s'),
     k('d'),
@@ -255,10 +422,10 @@ export const FULL_ROWS: KeyDef[][] = [
     k('l'),
     sym('f-semi', ';', ';', 1, ':', ':'),
     sym('f-apos', "'", "'", 1, '"', '"'),
-    { id: 'f-enter', label: 'Return', type: 'enter', width: 2.15 },
+    { id: 'f-enter', label: 'Return', type: 'enter', width: 2.15, xkbSym: 'Return' },
   ],
   [
-    { id: 'f-lshift', label: 'Shift', type: 'shift', width: 2.2 },
+    { id: 'f-lshift', label: 'Shift', type: 'shift', width: 2.2, xkbSym: 'Shift_L' },
     k('z'),
     k('x'),
     k('c'),
@@ -269,23 +436,43 @@ export const FULL_ROWS: KeyDef[][] = [
     sym('f-comma', ',', ',', 1, '<', '<'),
     sym('f-period', '.', '.', 1, '>', '>'),
     sym('f-slash', '/', '/', 1, '?', '?'),
-    { id: 'f-rshift', label: 'Shift', type: 'shift', width: 2.2 },
+    { id: 'f-rshift', label: 'Shift', type: 'shift', width: 2.2, xkbSym: 'Shift_R' },
   ],
   [
-    { id: 'f-ctrl', label: 'Ctrl', type: 'modifier-noop', width: 1.3 },
-    { id: 'f-opt', label: 'Alt', type: 'modifier-noop', width: 1.2 },
-    sym('f-at', '@', '@', 1.1),
-    { id: 'f-space', label: 'space', type: 'space', width: 7.7 },
-    sym('f-dotcom', '.com', '.com', 1.3),
-    { id: 'f-left', label: 'Left', type: 'arrow-left', width: 1.1 },
-    { id: 'f-right', label: 'Right', type: 'arrow-right', width: 1.1 },
+    { id: 'f-ctrl', label: 'Ctrl', type: 'modifier-noop', width: 1.2, xkbSym: 'Control_L' },
+    { id: 'f-super', label: 'Super', type: 'super', width: 1.2, xkbSym: 'Super_L' },
+    { id: 'f-opt', label: 'Alt', type: 'modifier-noop', width: 1.1, xkbSym: 'Alt_L' },
+    { id: 'f-emoji', label: 'Emoji', type: 'emoji', width: 1.05, gnomeAction: 'toggle-emoji' },
+    { id: 'f-space', label: 'space', type: 'space', width: 4.8, xkbSym: 'space' },
+    { id: 'f-voice', label: 'Voice', type: 'voice', width: 1.05, gnomeAction: 'voice-input-trigger' },
+    { id: 'f-left', label: 'Left', type: 'arrow-left', width: 1.05, xkbSym: 'Left' },
+    { id: 'f-right', label: 'Right', type: 'arrow-right', width: 1.05, xkbSym: 'Right' },
+    { id: 'f-settings', label: 'Settings', type: 'settings', width: 1.05, gnomeAction: 'open-osk-settings' },
+    { id: 'f-hide', label: 'Hide', type: 'hide', width: 1.15, gnomeAction: 'hide-osk' },
   ],
 ];
+
+const SPLIT_BOTTOM_ROW = (prefix: string, layerBtn: KeyDef): SplitRow => ({
+  left: [
+    layerBtn,
+    { id: `${prefix}-emoji`, label: 'Emoji', type: 'emoji', width: 0.95, gnomeAction: 'toggle-emoji' },
+    { id: `${prefix}-voice`, label: 'Voice', type: 'voice', width: 0.95, gnomeAction: 'voice-input-trigger' },
+    sym(`${prefix}-comma`, ',', ',', 0.85),
+    { id: `${prefix}-space-l`, label: 'space', type: 'space', width: 2.0, xkbSym: 'space' },
+  ],
+  right: [
+    { id: `${prefix}-space-r`, label: 'space', type: 'space', width: 1.55, xkbSym: 'space' },
+    sym(`${prefix}-period`, '.', '.', 0.85),
+    { id: `${prefix}-enter`, label: 'Return', type: 'enter', width: 1.25, xkbSym: 'Return' },
+    { id: `${prefix}-settings`, label: 'Settings', type: 'settings', width: 0.95, gnomeAction: 'open-osk-settings' },
+    { id: `${prefix}-hide`, label: 'Hide', type: 'hide', width: 0.95, gnomeAction: 'hide-osk' },
+  ],
+});
 
 // ---------------------------------------------------------------------------
 // 3. SPLIT LAYOUT (Ergonomic Dual-Thumb Split Keyboard)
 // ---------------------------------------------------------------------------
-export const SPLIT_ROWS: Record<KeyboardLayer, SplitRow[]> = {
+export const SPLIT_ROWS: Record<'letters' | 'numbers' | 'symbols', SplitRow[]> = {
   letters: [
     {
       left: [k('q', '1'), k('w', '2'), k('e', '3'), k('r', '4'), k('t', '5')],
@@ -297,7 +484,7 @@ export const SPLIT_ROWS: Record<KeyboardLayer, SplitRow[]> = {
     },
     {
       left: [
-        { id: 's-lshift', label: 'Shift', type: 'shift', width: 1.25 },
+        { id: 's-lshift', label: 'Shift', type: 'shift', width: 1.25, xkbSym: 'Shift_L' },
         k('z'),
         k('x'),
         k('c'),
@@ -307,21 +494,10 @@ export const SPLIT_ROWS: Record<KeyboardLayer, SplitRow[]> = {
         k('b'),
         k('n'),
         k('m'),
-        { id: 's-bksp', label: 'Backspace', type: 'backspace', width: 1.5 },
+        { id: 's-bksp', label: 'Backspace', type: 'backspace', width: 1.5, xkbSym: 'BackSpace' },
       ],
     },
-    {
-      left: [
-        { id: 's-num-l', label: '?123', type: 'layer-numbers', width: 1.25 },
-        sym('s-comma', ',', ',', 1),
-        { id: 's-space-l', label: 'space', type: 'space', width: 2.75 },
-      ],
-      right: [
-        { id: 's-space-r', label: 'space', type: 'space', width: 2.75 },
-        sym('s-period', '.', '.', 1),
-        { id: 's-enter', label: 'Return', type: 'enter', width: 1.35 },
-      ],
-    },
+    SPLIT_BOTTOM_ROW('s', { id: 's-num-l', label: '?123', type: 'layer-numbers', width: 1.15 }),
   ],
   numbers: [
     {
@@ -343,21 +519,10 @@ export const SPLIT_ROWS: Record<KeyboardLayer, SplitRow[]> = {
         sym('s-bang-n', '!', '!'),
         sym('s-apos-n', "'", "'"),
         sym('s-hash-n', '#', '#'),
-        { id: 's-bksp-n', label: 'Backspace', type: 'backspace', width: 1.5 },
+        { id: 's-bksp-n', label: 'Backspace', type: 'backspace', width: 1.5, xkbSym: 'BackSpace' },
       ],
     },
-    {
-      left: [
-        { id: 's-abc-n', label: 'ABC', type: 'layer-letters', width: 1.25 },
-        sym('s-comma-n2', ',', ',', 1),
-        { id: 's-space-nl', label: 'space', type: 'space', width: 2.75 },
-      ],
-      right: [
-        { id: 's-space-nr', label: 'space', type: 'space', width: 2.75 },
-        sym('s-period-n2', '.', '.', 1),
-        { id: 's-enter-n', label: 'Return', type: 'enter', width: 1.35 },
-      ],
-    },
+    SPLIT_BOTTOM_ROW('sn', { id: 's-abc-n', label: 'ABC', type: 'layer-letters', width: 1.15 }),
   ],
   symbols: [
     {
@@ -379,20 +544,9 @@ export const SPLIT_ROWS: Record<KeyboardLayer, SplitRow[]> = {
         sym('ss-bng', '!', '!'),
         sym('ss-aps', "'", "'"),
         sym('ss-at2', '@', '@'),
-        { id: 's-bksp-s', label: 'Backspace', type: 'backspace', width: 1.5 },
+        { id: 's-bksp-s', label: 'Backspace', type: 'backspace', width: 1.5, xkbSym: 'BackSpace' },
       ],
     },
-    {
-      left: [
-        { id: 's-abc-s', label: 'ABC', type: 'layer-letters', width: 1.25 },
-        sym('s-comma-s2', ',', ',', 1),
-        { id: 's-space-sl', label: 'space', type: 'space', width: 2.75 },
-      ],
-      right: [
-        { id: 's-space-sr', label: 'space', type: 'space', width: 2.75 },
-        sym('s-period-s2', '.', '.', 1),
-        { id: 's-enter-s', label: 'Return', type: 'enter', width: 1.35 },
-      ],
-    },
+    SPLIT_BOTTOM_ROW('ss', { id: 's-abc-s', label: 'ABC', type: 'layer-letters', width: 1.15 }),
   ],
 };
